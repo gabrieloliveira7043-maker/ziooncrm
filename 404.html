@@ -4448,9 +4448,9 @@ html.is-partner #admin-logins-list .admin-login-card > div:has(> [onclick^="save
           </section>
           <section class="help-card help-wide" data-view="whatsapp">
             <div class="help-tag">Facebook e formulários de anúncio</div>
-            <div class="help-demo hs hs-fb" aria-hidden="true"><div class="hs-btn">Formulários</div><div class="hs-pg p1"><i></i>Página A<span class="hs-tg"></span></div><div class="hs-pg p2"><i></i>Página B<span class="hs-tg"></span></div></div>
+            <div class="help-demo hs hs-fb" aria-hidden="true"><div class="hs-btn">Conectar Facebook</div><div class="hs-pg p1"><i></i>Página A<span class="hs-tg"></span></div><div class="hs-pg p2"><i></i>Página B<span class="hs-tg"></span></div></div>
             <h3>Receber os leads dos anúncios sozinho</h3>
-            <ol><li>Peça à nossa equipe para ligar a sua página do Facebook ao seu funil.</li><li>Em <b>Integrações &gt; Formulários da Meta</b>, escolha o funil, a coluna e a origem da página.</li><li>Clique em <b>Formulários</b> para ajustar cada um e desligar os que não devem criar leads. Depois clique em <b>Salvar formulários</b>.</li><li>Quem preencher cai direto no funil, sem planilha.</li><li>Para parar de receber, use <b>Pausar</b>.</li></ol>
+            <ol><li>Em <b>Conexões</b>, na caixa <b>Facebook e formulários de anúncio</b>, clique em <b>Conectar Facebook</b>, entre com o seu Facebook e marque as páginas da sua empresa.</li><li>Em <b>Integrações &gt; Formulários da Meta</b>, escolha o funil, a coluna e a origem da página.</li><li>Clique em <b>Formulários</b> para ajustar cada um e desligar os que não devem criar leads. Depois clique em <b>Salvar formulários</b>.</li><li>Quem preencher cai direto no funil, sem planilha.</li><li>Para parar de receber, use <b>Pausar</b>.</li></ol>
           </section>
           <section class="help-card" data-admin="1">
             <div class="help-tag">Logins extras</div>
@@ -4712,8 +4712,8 @@ html.is-partner #admin-logins-list .admin-login-card > div:has(> [onclick^="save
           </div>
           <div style="background:var(--surface); border:1px solid var(--border); border-radius:var(--r2); padding:24px;">
             <div style="font-size:15px; font-weight:600; color:var(--text); margin-bottom:6px;">Facebook e formulários de anúncio</div>
-            <div style="font-size:12px; color:var(--muted); margin-bottom:12px; line-height:1.5;">Páginas ligadas ao seu funil: quem preencher os formulários dos seus anúncios cai direto no CRM. Para ligar uma página nova, fale com a nossa equipe.</div>
-            <div id="fb-connect-own" data-no-connect="1"></div>
+            <div style="font-size:12px; color:var(--muted); margin-bottom:12px; line-height:1.5;">Conecte o seu Facebook e escolha as páginas: quem preencher os formulários dos seus anúncios cai direto no funil.</div>
+            <div id="fb-connect-own"></div>
           </div>
         </div>
 
@@ -17122,7 +17122,7 @@ async function renderIntegMeta() {
     </div>
     <div id="meta-pages">${metaPagesHtml()}</div>
     <details class="integ-card" style="margin-top:18px;">
-      <summary class="integ-title" style="cursor:pointer;">Conectar pelo Facebook do cliente (só testadores do app, até a aprovação da Meta)</summary>
+      <summary class="integ-title" style="cursor:pointer;">Conectar pelo Facebook do cliente</summary>
       <div class="integ-muted" style="margin:10px 0;">Use só para uma página que não está no seu Business Manager, com o Facebook de alguém que tenha função no app.</div>
       <label style="display:block;max-width:320px;margin-bottom:10px;">Cliente<select class="field-input" onchange="renderFbConnectBox(this.value, document.getElementById('fb-connect-admin'))">${integClientOptions('', 'Escolha o cliente')}</select></label>
       <div id="fb-connect-admin"></div>
