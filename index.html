@@ -16890,17 +16890,26 @@ async function renderFbConnectBox(act, el) {
   act = normalizeActValue(act);
   if (!act) { el.innerHTML = ''; return; }
   el.innerHTML = '<div class="integ-muted">Carregando...</div>';
-  let pages = [];
-  try { pages = (await window._fb.whatsapp('/fb/pages', act)).pages || []; }
+  let pages = [], adsLinked = [];
+  try {
+    const [pr, ar] = await Promise.all([window._fb.whatsapp('/fb/pages', act), window._fb.whatsapp('/fb/ad-status', act).catch(() => ({}))]);
+    pages = pr.pages || []; adsLinked = ar.ads || [];
+  }
   catch (e) { el.innerHTML = `<div class="integ-error">${escapeHtml(e.message)}</div>`; return; }
   const a = escapeJsString(act);
   const elId = el.id;
+  const adsHtml = adsLinked.map(ad => `<div class="integ-card" style="margin:0;">
+        <div class="integ-card-head"><div style="flex:1;min-width:0;"><div class="integ-title">${escapeHtml(ad.name)}</div>
+          <div class="integ-muted">Conta de anúncio · ${escapeHtml(ad.id)} · conectada pelo Facebook${ad.by ? ' de ' + escapeHtml(ad.by) : ''}. O Dashboard mostra as campanhas desta conta.</div></div>
+          <span class="integ-chip ok">Lendo campanhas</span></div>
+        <div class="integ-row"><button class="integ-btn" style="color:var(--red);" onclick="disconnectFbAd('${a}','${escapeJsString(ad.id)}','${elId}')">Desconectar</button></div>
+      </div>`).join('');
   // Conta de demonstração para a Análise do app da Meta: o revisor precisa ver o botão.
   const isMetaReviewDemo = META_REVIEW_DEMO_ACTS.includes(act);
   const noConnect = el.dataset.noConnect === '1' && !isMetaReviewDemo;
   if (isMetaReviewDemo && el.id === 'fb-connect-own' && el.previousElementSibling) el.previousElementSibling.textContent = 'Conecte sua conta do Facebook, escolha a página e o formulário. Quem preencher os formulários dos seus anúncios cai direto no CRM.';
   el.innerHTML = `${noConnect ? '' : `<button class="integ-btn primary" onclick="startFbConnect('${a}', '${elId}')">${pages.length ? 'Conectar outras páginas' : 'Conectar Facebook'}</button>`}
-    <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">${pages.map(p => {
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">${adsHtml}${pages.map(p => {
       const pid = escapeJsString(p.id);
       const box = `fbp-${elId}-${p.id}`;
       return `<div class="integ-card" style="margin:0;">
@@ -16920,7 +16929,16 @@ async function renderFbConnectBox(act, el) {
         </div>
         <div id="${box}-forms"></div>
       </div>`;
-    }).join('') || `<div class="integ-muted">${noConnect ? 'Nenhuma página ligada ao seu funil ainda.' : 'Nenhuma página ligada ainda.'}</div>`}</div>`;
+    }).join('') || (adsLinked.length ? '' : `<div class="integ-muted">${noConnect ? 'Nenhuma página ligada ao seu funil ainda.' : 'Nenhuma página ligada ainda.'}</div>`)}</div>`;
+}
+
+async function disconnectFbAd(act, adAccountId, elId) {
+  if (!confirm('Desconectar esta conta de anúncio? O CRM para de ler as campanhas dela com o seu acesso do Facebook.')) return;
+  try {
+    await window._fb.whatsapp('/fb/ad-disconnect', act, { adAccountId });
+    showToast('Conta de anúncio desconectada.', 'success');
+  } catch (e) { showToast('Erro: ' + e.message, 'error'); }
+  renderFbConnectBox(act, document.getElementById(elId));
 }
 
 const META_REVIEW_DEMO_ACTS = ['act_huven_testemeta'];
@@ -16957,12 +16975,26 @@ async function showFbPagePicker(act, elId, pending) {
   catch (e) { el.innerHTML = `<div class="integ-error">${escapeHtml(e.message)}</div>`; return; }
   const a = escapeJsString(act), p = escapeJsString(pending);
   const pages = (r.pages || []).slice().sort((x, y) => (x.owner ? 1 : 0) - (y.owner ? 1 : 0) || String(x.name).localeCompare(String(y.name)));
+  const ads = (r.adAccounts || []).slice().sort((x, y) => String(x.name).localeCompare(String(y.name)));
+  const adPick = ads.length ? `<div class="integ-title" style="margin:${pages.length ? '14px' : '0'} 0 4px;">Conta de anúncio deste cliente</div>
+    <div class="integ-muted" style="margin-bottom:8px;">O Dashboard vai mostrar as campanhas, o investimento e os resultados desta conta, lidos com o seu acesso do Facebook.</div>
+    <div style="max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:4px;border:1px solid var(--border);border-radius:10px;padding:8px;">
+      <label class="integ-toggle"><input type="radio" name="fbpick-ad" value="" ${ads.some(x => x.id === r.currentAd) ? '' : 'checked'}> Não ligar conta de anúncio agora</label>
+      ${ads.map(ad => `<label class="integ-toggle"><input type="radio" name="fbpick-ad" value="${escapeHtml(ad.id)}" ${ad.id === r.currentAd ? 'checked' : ''}> ${escapeHtml(ad.name)} <span class="integ-muted">${escapeHtml(ad.id)}</span></label>`).join('')}
+    </div>` : '';
+  if (!pages.length) {
+    el.innerHTML = `${adPick}<div class="integ-row" style="margin-top:10px;">
+      <button class="integ-btn primary" onclick="linkFbPicked('${escapeJsString(act)}','${elId}','${escapeJsString(pending)}', this)">Salvar</button>
+      <button class="integ-btn" onclick="renderFbConnectBox('${escapeJsString(act)}', document.getElementById('${elId}'))">Cancelar</button></div>`;
+    return;
+  }
   el.innerHTML = `<div class="integ-title" style="margin-bottom:4px;">Quais páginas são deste cliente?</div>
     <div class="integ-muted" style="margin-bottom:10px;">Facebook de ${escapeHtml(r.userName || 'quem conectou')}. Marque só as páginas cujos formulários devem cair no funil deste cliente.</div>
     <input class="field-input" placeholder="Buscar página" style="margin-bottom:8px;" oninput="const q=this.value.toLowerCase();this.parentElement.querySelectorAll('[data-fbpick]').forEach(l=>l.style.display=l.dataset.n.includes(q)?'':'none')">
     <div style="max-height:320px;overflow:auto;display:flex;flex-direction:column;gap:4px;border:1px solid var(--border);border-radius:10px;padding:8px;">${pages.map(pg => `<label class="integ-toggle" data-fbpick data-n="${escapeHtml(String(pg.name).toLowerCase())}" style="${pg.owner ? 'opacity:.5;' : ''}">
       <input type="checkbox" value="${escapeHtml(pg.id)}" ${pg.owner ? 'disabled' : pg.here ? 'checked' : ''}> ${escapeHtml(pg.name)}
       ${pg.owner ? `<span class="integ-muted">(já é de outro cliente)</span>` : pg.here ? '<span class="integ-muted">(já ligada aqui)</span>' : ''}</label>`).join('')}</div>
+    ${adPick}
     <div class="integ-row" style="margin-top:10px;">
       <button class="integ-btn primary" onclick="linkFbPicked('${a}','${elId}','${p}', this)">Ligar selecionadas</button>
       <button class="integ-btn" onclick="renderFbConnectBox('${a}', document.getElementById('${elId}'))">Cancelar</button>
@@ -16972,17 +17004,26 @@ async function showFbPagePicker(act, elId, pending) {
 async function linkFbPicked(act, elId, pending, btn) {
   const el = document.getElementById(elId);
   const ids = [...el.querySelectorAll('[data-fbpick] input:checked:not(:disabled)')].map(i => i.value);
-  if (!ids.length) { showToast('Marque pelo menos uma página.', 'warning'); return; }
+  const adSel = el.querySelector('input[name="fbpick-ad"]:checked');
+  const adAccountId = adSel ? adSel.value : '';
+  if (!ids.length && !adAccountId) { showToast('Marque pelo menos uma página ou uma conta de anúncio.', 'warning'); return; }
   btn.disabled = true;
-  let linked = 0, skipped = 0;
+  let linked = 0, skipped = 0, adLinked = '';
   try {
-    // Em grupos pequenos: cada página precisa de uma chamada à Meta.
-    for (let i = 0; i < ids.length; i += 10) {
-      btn.textContent = `Ligando ${Math.min(i + 10, ids.length)} de ${ids.length}...`;
-      const r = await window._fb.whatsapp('/fb/pending-link', act, { pending, pageIds: ids.slice(i, i + 10), finish: i + 10 >= ids.length });
+    // Em grupos pequenos: cada página precisa de uma chamada à Meta. A conta de anúncio vai na última chamada.
+    const total = Math.max(ids.length, 1);
+    for (let i = 0; i < total; i += 10) {
+      const last = i + 10 >= total;
+      btn.textContent = ids.length ? `Ligando ${Math.min(i + 10, ids.length)} de ${ids.length}...` : 'Salvando...';
+      const r = await window._fb.whatsapp('/fb/pending-link', act, { pending, pageIds: ids.slice(i, i + 10), finish: last, adAccountId: last ? adAccountId : '' });
       linked += r.linked || 0; skipped += r.skipped || 0;
+      if (r.adLinked) adLinked = r.adLinked;
     }
-    showToast(`${linked} página(s) ligada(s). Os próximos leads dos formulários caem direto no funil.${skipped ? ` ${skipped} já eram de outro cliente.` : ''}`, 'success', 8000);
+    if (adLinked) AD_ACCOUNTS[act] = adLinked;
+    const parts = [];
+    if (ids.length) parts.push(`${linked} página(s) ligada(s). Os próximos leads dos formulários caem direto no funil.${skipped ? ` ${skipped} já eram de outro cliente.` : ''}`);
+    if (adLinked) parts.push('Conta de anúncio ligada: o Dashboard já mostra as campanhas dela.');
+    showToast(parts.join(' '), 'success', 8000);
   } catch (e) { showToast('Erro: ' + e.message, 'error', 7000); }
   renderFbConnectBox(act, document.getElementById(elId));
 }
