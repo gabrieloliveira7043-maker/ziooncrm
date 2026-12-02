@@ -16190,7 +16190,7 @@ function aiFlowNodeCopy() {
 let _varField = null;
 document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('textarea, input.field-input[type="text"], input.field-input:not([type])')) _varField = e.target; });
 function varChipsHtml(scope) {
-  const vars = [['{primeiro_nome}', 'Primeiro nome'], ['{nome}', 'Nome completo'], ['{atendente}', 'Atendente']];
+  const vars = [['{primeiro_nome}', 'Primeiro nome'], ['{nome}', 'Nome completo'], ['{atendente}', 'Atendente'], ['{origem}', 'Origem']];
   return `<div class="var-chips" data-scope="${scope || ''}" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">${vars.map(([v, l]) =>
     `<button type="button" class="chat-pill" title="Inserir ${v}" onmousedown="event.preventDefault()" onclick="insertVarChip(this, '${v}')">+ ${l}</button>`).join('')}</div>`;
 }
