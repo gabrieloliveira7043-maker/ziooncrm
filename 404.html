@@ -22963,8 +22963,8 @@ function capiSuggestEvent(stage, i) {
   const t = String((stage.label || '') + ' ' + (stage.id || '')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   if (/(^|\W)(n|nao|sem)\s*(compareceu|resp)|ncompareceu|nresp|perdid|desist|descart|lixo|frio/.test(t)) return '';
   if (/fech|ganh|vend|contrat|matricul|compr/.test(t)) return 'Purchase';
-  if (/compareceu|visit|reuni|qualific|proposta/.test(t)) return 'QualifiedLead';
   if (/agend/.test(t)) return 'Schedule';
+  if (/compareceu|visit|reuni|qualific|proposta/.test(t)) return 'QualifiedLead';
   if (/convers|atend|contat|negoc/.test(t)) return 'Contact';
   return i === 0 ? 'Lead' : '';
 }
