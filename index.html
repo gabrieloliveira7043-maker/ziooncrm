@@ -22867,6 +22867,7 @@ function capiRenderPage() {
         <div class="huv-page-title" style="color:var(--text);">Conversões Meta</div>
         <div class="integ-muted" style="margin-top:4px;">Avise a Meta quando o lead avançar no funil (lead, compra, agendamento). Cadastre um pixel por aba: cada landing page ou campanha pode ter o próprio pixel, com token, código de teste e eventos separados.</div>
       </div>
+      <button class="btn-save" style="width:auto;padding:0 18px;align-self:flex-start;" onclick="capiAutoOpen()" title="Escolhe ou cria o conjunto de dados na Meta e monta os eventos sem colar token">⚡ Conectar automaticamente</button>
     </div>
     <div class="capi-tabs">${tabs}</div>
     <div class="cfgc-grid">
@@ -22876,7 +22877,8 @@ function capiRenderPage() {
         <label class="ai-switch" style="margin-bottom:14px;"><span>Enviar eventos para este pixel</span><input type="checkbox" id="capi-on" ${px.enabled !== false ? 'checked' : ''}></label>
         <div class="field-group"><label class="field-label">Nome (para você identificar a aba)</label><input class="field-input" id="capi-name" maxlength="40" placeholder="Ex: LP Campinas, LP Growth" value="${escapeHtml(px.name || '')}"></div>
         <div class="field-group"><label class="field-label">ID do pixel (conjunto de dados)</label><input class="field-input mono" id="capi-pixel" placeholder="Ex: 123456789012345" value="${escapeHtml(px.pixelId || '')}"></div>
-        <div class="field-group"><label class="field-label">Token de acesso da API de Conversões</label><input class="field-input mono" id="capi-token" type="password" autocomplete="off" placeholder="${px.tokenSet ? escapeHtml(px.tokenHint) + ' salvo. Deixe em branco para manter.' : 'Cole o token gerado na Meta para este pixel'}"></div>
+        <div class="field-group"><label class="field-label">Token de acesso da API de Conversões</label><input class="field-input mono" id="capi-token" type="password" autocomplete="off" placeholder="${px.tokenAuto ? 'Automático: o CRM usa o acesso da conta de anúncio. Cole um token só se quiser trocar.' : px.tokenSet ? escapeHtml(px.tokenHint) + ' salvo. Deixe em branco para manter.' : 'Cole o token gerado na Meta para este pixel'}"></div>
+        ${px.tokenAuto ? '<div class="integ-muted" style="line-height:1.55;margin:-4px 0 12px;">✅ Conectado automaticamente, sem token colado. Se o conjunto não aparecer na otimização por leads de conversão da campanha, ligue ele como CRM na Meta: Gerenciador de Eventos, <b>Conectar dados</b>, <b>CRM</b>.</div>' : ''}
         <div class="field-group"><label class="field-label">Código de teste (opcional)</label><input class="field-input mono" id="capi-testcode" placeholder="Ex: TEST12345" value="${escapeHtml(px.testCode || '')}"></div>
         <div class="integ-muted" style="line-height:1.55;">Onde achar: Gerenciador de Eventos da Meta, escolha o pixel, aba <b>Configurações</b>, seção <b>API de Conversões</b>, botão <b>Gerar token de acesso</b>. O código de teste fica na aba <b>Testar eventos</b>. Cada pixel tem o próprio token e o próprio código. O token é guardado só no servidor e não aparece de novo.</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
@@ -22954,6 +22956,83 @@ async function disconnectCapi() {
   catch (e) { showToast('Erro: ' + e.message, 'error'); }
   renderCapiView('');
 }
+// ---- Conectar automaticamente: escolhe ou cria o conjunto de dados e monta os eventos, sem token colado ----
+let _capiAuto = null;
+// Evento sugerido pelo nome da coluna (o usuário confere antes de conectar).
+function capiSuggestEvent(stage, i) {
+  const t = String((stage.label || '') + ' ' + (stage.id || '')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (/(^|\W)(n|nao|sem)\s*(compareceu|resp)|ncompareceu|nresp|perdid|desist|descart|lixo|frio/.test(t)) return '';
+  if (/fech|ganh|vend|contrat|matricul|compr/.test(t)) return 'Purchase';
+  if (/compareceu|visit|reuni|qualific|proposta/.test(t)) return 'QualifiedLead';
+  if (/agend/.test(t)) return 'Schedule';
+  if (/convers|atend|contat|negoc/.test(t)) return 'Contact';
+  return i === 0 ? 'Lead' : '';
+}
+async function capiAutoOpen() {
+  const act = _capi.act;
+  if (!act) return;
+  openHuvenModal('Conectar com a Meta', '<div class="integ-muted">Buscando os conjuntos de dados da conta de anúncio...</div>', 620);
+  let d;
+  try { d = await window._fb.whatsapp('/capi/meta-datasets', act, {}); }
+  catch (e) { const b = document.getElementById('huven-modal-body'); if (b) b.innerHTML = `<div class="integ-error">${escapeHtml(e.message)}</div>`; return; }
+  _capiAuto = { act, datasets: d.datasets || [] };
+  const body = document.getElementById('huven-modal-body');
+  if (!body) return;
+  const pls = pipelineList(act);
+  const cur = currentPipeline(act);
+  const opt = x => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.name)} (${escapeHtml(x.id)})</option>`;
+  const free = _capiAuto.datasets.filter(x => !x.used), used = _capiAuto.datasets.filter(x => x.used);
+  body.innerHTML = `
+    <div class="integ-muted" style="margin-bottom:12px;line-height:1.55;">O CRM usa o acesso que já tem à conta de anúncio ${escapeHtml(d.adAccount || '')}. Não precisa gerar nem colar token: ao conectar, ele manda um evento de teste para conferir.</div>
+    <div class="field-group"><label class="field-label">Conjunto de dados</label>
+      <select class="field-input" id="capia-ds" onchange="document.getElementById('capia-new').style.display = this.value === '__new' ? '' : 'none'">
+        <option value="__new">+ Criar um conjunto novo</option>
+        ${free.length ? `<optgroup label="Da conta de anúncio">${free.map(opt).join('')}</optgroup>` : ''}
+        ${used.length ? `<optgroup label="Já cadastrados aqui (atualiza os eventos)">${used.map(opt).join('')}</optgroup>` : ''}
+      </select></div>
+    <div class="field-group" id="capia-new"><label class="field-label">Nome do conjunto novo</label><input class="field-input" id="capia-name" maxlength="60" placeholder="Ex: CRM Formulários"></div>
+    ${pls.length > 1 ? `<div class="field-group"><label class="field-label">Funil</label><select class="field-input" id="capia-pl" onchange="capiAutoRules()">${pls.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === cur ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}</select></div>` : ''}
+    <div class="field-group"><label class="field-label">Quais leads contam</label><select class="field-input" id="capia-src">
+      <option value="meta_leadads">Só leads de formulário da Meta</option><option value="landing">Só leads de landing page</option><option value="">Todas as origens</option></select></div>
+    <label class="field-label" style="display:block;margin-bottom:6px;">Evento de cada coluna (sugerido pelo nome da coluna, confira)</label>
+    <div id="capia-rules"></div>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;"><button class="btn-save" style="width:auto;padding:0 22px;" onclick="capiAutoConnect(this)">Conectar</button><button class="huv-btn" onclick="closeHuvenModal()">Cancelar</button></div>
+    <div id="capia-out" style="font-size:13px;margin-top:10px;line-height:1.5;"></div>`;
+  capiAutoRules();
+}
+function capiAutoRules() {
+  const box = document.getElementById('capia-rules');
+  if (!box || !_capiAuto) return;
+  const act = _capiAuto.act;
+  const plSel = document.getElementById('capia-pl');
+  const stages = getStages(act, plSel ? plSel.value : currentPipeline(act)) || [];
+  const evOpts = CAPI_EVENT_OPTIONS.filter(([k]) => k !== '__custom');
+  box.innerHTML = stages.map((s, i) => {
+    const ev = capiSuggestEvent(s, i);
+    return `<div class="capi-rule" data-stage="${escapeHtml(s.id)}"><span style="flex:1;min-width:140px;">${escapeHtml(s.label)}</span><span class="capi-arrow">→</span><select class="field-input capia-ev" style="width:auto;"><option value="">Não envia</option>${evOpts.map(([k, l]) => `<option value="${k}" ${k === ev ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
+  }).join('') || '<div class="integ-muted">Este funil não tem colunas.</div>';
+}
+async function capiAutoConnect(btn) {
+  const out = document.getElementById('capia-out');
+  const say = (t, ok) => { out.textContent = t; out.style.color = ok ? 'var(--green)' : 'var(--red)'; };
+  const ds = document.getElementById('capia-ds').value;
+  const createName = ds === '__new' ? document.getElementById('capia-name').value.trim() : '';
+  if (ds === '__new' && !createName) return say('Dê um nome para o conjunto novo.', false);
+  const src = document.getElementById('capia-src').value;
+  const rules = [...document.querySelectorAll('#capia-rules .capi-rule')]
+    .map(r => ({ stage: r.dataset.stage, event: r.querySelector('.capia-ev').value, requireValue: false, sources: src ? [src] : [] }))
+    .filter(r => r.event);
+  if (!rules.length) return say('Escolha o evento de pelo menos uma coluna.', false);
+  btn.disabled = true; say(ds === '__new' ? 'Criando o conjunto na Meta...' : 'Conectando com a Meta...', true);
+  try {
+    const r = await window._fb.whatsapp('/capi/auto-connect', _capiAuto.act, { datasetId: ds === '__new' ? '' : ds, createName, rules });
+    closeHuvenModal();
+    showToast(`${r.created ? 'Conjunto criado e conectado' : 'Conjunto conectado'}: ${r.name}. A Meta recebeu o evento de teste.`, 'success', 7000);
+    renderCapiView(r.id);
+  } catch (e) { say(e.message, false); btn.disabled = false; }
+}
+window.capiAutoOpen = capiAutoOpen; window.capiAutoRules = capiAutoRules; window.capiAutoConnect = capiAutoConnect;
+
 window.capiSelect = capiSelect;
 window.renderCapiView = renderCapiView; window.capiAddRule = capiAddRule; window.saveCapi = saveCapi; window.testCapi = testCapi; window.disconnectCapi = disconnectCapi;
 
