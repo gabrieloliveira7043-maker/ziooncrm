@@ -22906,8 +22906,38 @@ function capiRenderPage() {
           <div class="cfgc-sub">Os envios são feitos a cada minuto.</div>
           ${log.length ? `<div class="capi-log">${log.map(l => `<div class="capi-log-row"><span class="capi-log-dot ${l.ok ? 'ok' : 'bad'}"></span><div style="flex:1;min-width:0;"><b>${escapeHtml(l.lead || 'Lead')}</b> · ${escapeHtml(l.event)}${l.value ? ' · R$ ' + Number(l.value).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}<div class="integ-muted" style="font-size:11.5px;">${escapeHtml(new Date(l.at).toLocaleString('pt-BR'))} · ${escapeHtml(l.msg || '')}</div></div></div>`).join('')}</div>` : '<div class="integ-muted">Nenhum envio ainda.</div>'}
         </section>`}
+        ${isNew ? '' : '<section class="cfgc-card" id="capi-hooks" style="display:none;"></section>'}
       </div>
     </div>`;
+  if (!isNew) capiLoadHooks(act, px.id);
+}
+
+// Movimentações do CRM do cliente (ex.: Clint) que chegam pelo webhook deste pixel.
+async function capiLoadHooks(act, pxKey) {
+  const box = document.getElementById('capi-hooks');
+  if (!box) return;
+  let hooks = [];
+  try { hooks = ((await window._fb.whatsapp('/capi/hook-list', act, {})).hooks || []).filter(h => h.pixelKey === pxKey); }
+  catch (e) { return; }
+  if (_capi.sel !== pxKey || !document.getElementById('capi-hooks')) return;
+  if (!hooks.length) { box.style.display = 'none'; return; }
+  const modeTxt = h => h.mode === 'send' ? `Enviando para a Meta como <b>${escapeHtml(h.event)}</b>` : h.mode === 'off' ? 'Desligado' : `Só registrando. Ainda não envia <b>${escapeHtml(h.event)}</b> para a Meta.`;
+  const resTxt = (r, ev) => r === 'enviado' ? 'Enviado para a Meta como ' + ev : r === 'registrado' ? 'Registrado, sem envio para a Meta' : r === 'já enviado antes' ? 'Já tinha sido enviado antes, não repetiu' : r;
+  const dot = r => r === 'enviado' ? 'ok' : (/recusou|sem e-mail|não encontrado/.test(r || '') ? 'bad' : '');
+  box.innerHTML = `<div class="cfgc-card-title">Movimentações do CRM do cliente</div>
+    <div class="cfgc-sub">Leads que o CRM do cliente avisou que mudaram de coluna.</div>
+    ${hooks.map(h => {
+      const hist = h.history || [];
+      return `<div style="margin-top:12px;">
+        <div style="font-size:13px;font-weight:600;color:var(--text);">${escapeHtml(h.label || 'Webhook')}</div>
+        <div class="integ-muted" style="font-size:12px;margin-bottom:8px;">${modeTxt(h)}</div>
+        ${hist.length ? `<div class="capi-log">${hist.map(x => {
+          const test = !x.name && !x.contact;
+          return `<div class="capi-log-row"><span class="capi-log-dot ${test ? '' : dot(x.result)}"></span><div style="flex:1;min-width:0;">${test ? '<b>Teste de conexão</b>' : `<b>${escapeHtml(x.name || x.contact)}</b>${x.stage ? ' · movido para <b>' + escapeHtml(x.stage) + '</b>' : ''}`}<div class="integ-muted" style="font-size:11.5px;">${escapeHtml(new Date(x.at).toLocaleString('pt-BR'))}${test ? '' : ' · ' + escapeHtml(resTxt(x.result, h.event))}</div></div></div>`;
+        }).join('')}</div>` : '<div class="integ-muted">Nenhuma movimentação ainda.</div>'}
+      </div>`;
+    }).join('')}`;
+  box.style.display = '';
 }
 
 function capiAddRule() {
