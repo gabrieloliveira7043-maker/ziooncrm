@@ -22975,22 +22975,27 @@ async function capiAutoOpen() {
   let d;
   try { d = await window._fb.whatsapp('/capi/meta-datasets', act, {}); }
   catch (e) { const b = document.getElementById('huven-modal-body'); if (b) b.innerHTML = `<div class="integ-error">${escapeHtml(e.message)}</div>`; return; }
-  _capiAuto = { act, datasets: d.datasets || [] };
+  _capiAuto = { act, datasets: d.datasets || [], businesses: d.businesses || [] };
   const body = document.getElementById('huven-modal-body');
   if (!body) return;
   const pls = pipelineList(act);
   const cur = currentPipeline(act);
   const opt = x => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.name)} (${escapeHtml(x.id)})</option>`;
   const free = _capiAuto.datasets.filter(x => !x.used), used = _capiAuto.datasets.filter(x => x.used);
+  const groups = [...new Set(free.map(x => x.group || 'Outros'))];
+  const bms = d.businesses || [];
+  const bmNames = bms.map(b => b.name).join(', ');
   body.innerHTML = `
-    <div class="integ-muted" style="margin-bottom:12px;line-height:1.55;">O CRM usa o acesso que já tem à conta de anúncio ${escapeHtml(d.adAccount || '')}. Não precisa gerar nem colar token: ao conectar, ele manda um evento de teste para conferir.</div>
+    <div class="integ-muted" style="margin-bottom:12px;line-height:1.55;">${bmNames ? `Conjuntos de dados da BM ${escapeHtml(bmNames)}, dona da página conectada.` : 'Conjuntos de dados que o Facebook conectado enxerga.'} Não precisa gerar nem colar token: ao conectar, o CRM manda um evento de teste para conferir.</div>
     <div class="field-group"><label class="field-label">Conjunto de dados</label>
       <select class="field-input" id="capia-ds" onchange="document.getElementById('capia-new').style.display = this.value === '__new' ? '' : 'none'">
-        <option value="__new">+ Criar um conjunto novo</option>
-        ${free.length ? `<optgroup label="Da conta de anúncio">${free.map(opt).join('')}</optgroup>` : ''}
+        ${groups.map(g => `<optgroup label="${escapeHtml(g)}">${free.filter(x => (x.group || 'Outros') === g).map(opt).join('')}</optgroup>`).join('')}
+        <option value="__new" ${free.length ? '' : 'selected'}>+ Criar um conjunto novo</option>
         ${used.length ? `<optgroup label="Já cadastrados aqui (atualiza os eventos)">${used.map(opt).join('')}</optgroup>` : ''}
       </select></div>
-    <div class="field-group" id="capia-new"><label class="field-label">Nome do conjunto novo</label><input class="field-input" id="capia-name" maxlength="60" placeholder="Ex: CRM Formulários"></div>
+    <div id="capia-new" style="${free.length ? 'display:none' : ''}">
+      ${bms.length > 1 ? `<div class="field-group"><label class="field-label">Criar em qual BM</label><select class="field-input" id="capia-bm">${bms.map(b => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join('')}</select></div>` : ''}
+      <div class="field-group"><label class="field-label">Nome do conjunto novo${bms.length === 1 ? ' (na BM ' + escapeHtml(bms[0].name) + ')' : ''}</label><input class="field-input" id="capia-name" maxlength="60" placeholder="Ex: CRM Formulários"></div></div>
     ${pls.length > 1 ? `<div class="field-group"><label class="field-label">Funil</label><select class="field-input" id="capia-pl" onchange="capiAutoRules()">${pls.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === cur ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}</select></div>` : ''}
     <div class="field-group"><label class="field-label">Quais leads contam</label><select class="field-input" id="capia-src">
       <option value="meta_leadads">Só leads de formulário da Meta</option><option value="landing">Só leads de landing page</option><option value="">Todas as origens</option></select></div>
@@ -23025,7 +23030,9 @@ async function capiAutoConnect(btn) {
   if (!rules.length) return say('Escolha o evento de pelo menos uma coluna.', false);
   btn.disabled = true; say(ds === '__new' ? 'Criando o conjunto na Meta...' : 'Conectando com a Meta...', true);
   try {
-    const r = await window._fb.whatsapp('/capi/auto-connect', _capiAuto.act, { datasetId: ds === '__new' ? '' : ds, createName, rules });
+    const bmSel = document.getElementById('capia-bm');
+    const businessId = ds === '__new' ? (bmSel ? bmSel.value : ((_capiAuto.businesses || [])[0] || {}).id || '') : '';
+    const r = await window._fb.whatsapp('/capi/auto-connect', _capiAuto.act, { datasetId: ds === '__new' ? '' : ds, createName, businessId, rules });
     closeHuvenModal();
     showToast(`${r.created ? 'Conjunto criado e conectado' : 'Conjunto conectado'}: ${r.name}. A Meta recebeu o evento de teste.`, 'success', 7000);
     renderCapiView(r.id);
