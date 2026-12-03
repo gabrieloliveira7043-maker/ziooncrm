@@ -22986,7 +22986,7 @@ async function capiAutoOpen() {
   const bms = d.businesses || [];
   const bmNames = bms.map(b => b.name).join(', ');
   body.innerHTML = `
-    <div class="integ-muted" style="margin-bottom:12px;line-height:1.55;">${bmNames ? `Conjuntos de dados da BM ${escapeHtml(bmNames)}, dona da página conectada.` : 'Conjuntos de dados que o Facebook conectado enxerga.'} Não precisa gerar nem colar token: ao conectar, o CRM manda um evento de teste para conferir.</div>
+    <div class="integ-muted" style="margin-bottom:12px;line-height:1.55;">${bmNames ? `Conjuntos de dados de ${escapeHtml(bmNames)}, a BM dona da página conectada.` : 'Conjuntos de dados que o Facebook conectado enxerga.'} Não precisa gerar nem colar token: ao conectar, o CRM manda um evento de teste para conferir.</div>
     <div class="field-group"><label class="field-label">Conjunto de dados</label>
       <select class="field-input" id="capia-ds" onchange="document.getElementById('capia-new').style.display = this.value === '__new' ? '' : 'none'">
         ${groups.map(g => `<optgroup label="${escapeHtml(g)}">${free.filter(x => (x.group || 'Outros') === g).map(opt).join('')}</optgroup>`).join('')}
@@ -22995,7 +22995,7 @@ async function capiAutoOpen() {
       </select></div>
     <div id="capia-new" style="${free.length ? 'display:none' : ''}">
       ${bms.length > 1 ? `<div class="field-group"><label class="field-label">Criar em qual BM</label><select class="field-input" id="capia-bm">${bms.map(b => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join('')}</select></div>` : ''}
-      <div class="field-group"><label class="field-label">Nome do conjunto novo${bms.length === 1 ? ' (na BM ' + escapeHtml(bms[0].name) + ')' : ''}</label><input class="field-input" id="capia-name" maxlength="60" placeholder="Ex: CRM Formulários"></div></div>
+      <div class="field-group"><label class="field-label">Nome do conjunto novo${bms.length === 1 ? ' (em ' + escapeHtml(bms[0].name) + ')' : ''}</label><input class="field-input" id="capia-name" maxlength="60" placeholder="Ex: CRM Formulários"></div></div>
     ${pls.length > 1 ? `<div class="field-group"><label class="field-label">Funil</label><select class="field-input" id="capia-pl" onchange="capiAutoRules()">${pls.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === cur ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}</select></div>` : ''}
     <div class="field-group"><label class="field-label">Quais leads contam</label><select class="field-input" id="capia-src">
       <option value="meta_leadads">Só leads de formulário da Meta</option><option value="landing">Só leads de landing page</option><option value="">Todas as origens</option></select></div>
