@@ -22852,7 +22852,8 @@ function capiRenderPage() {
   const px = isNew
     ? { id: '', name: '', pixelId: '', enabled: true, testCode: '', tokenSet: false, rules: [{ stage: 'novo', event: 'Lead', requireValue: false, sources: ['landing'] }] }
     : _capi.pixels.find(x => x.id === _capi.sel);
-  const rules = px.rules && px.rules.length ? px.rules : [{ stage: 'novo', event: 'Lead', requireValue: false }];
+  // Pixel salvo sem eventos por coluna fica sem: só recebe o que vier do webhook do CRM do cliente.
+  const rules = px.rules && px.rules.length ? px.rules : isNew ? [{ stage: 'novo', event: 'Lead', requireValue: false }] : [];
   const firstId = (_capi.pixels[0] || {}).id;
   // Envios antigos não têm "px": ficam na primeira aba.
   const log = isNew ? [] : _capi.log.filter(l => (l.px || firstId) === px.id);
@@ -22897,7 +22898,7 @@ function capiRenderPage() {
         <section class="cfgc-card">
           <div class="cfgc-card-title">Eventos por coluna</div>
           <div class="cfgc-sub">Quando o lead chegar na coluna, o evento sai uma única vez para este pixel, com o valor do card e os dados do cliente (nome, e-mail, telefone), todos criptografados.</div>
-          <div id="capi-rules">${rules.map(r => capiRuleRowHtml(act, r)).join('')}</div>
+          <div id="capi-rules">${rules.map(r => capiRuleRowHtml(act, r)).join('')}</div>${rules.length ? '' : '<div class="integ-muted" style="margin:4px 0 6px;">Nenhum evento por coluna. Este pixel só recebe o que vier do CRM do cliente.</div>'}
           <button class="huv-btn" style="margin-top:8px;" onclick="capiAddRule()">+ Adicionar evento</button>
           <div class="integ-muted" style="margin-top:10px;line-height:1.55;">Para Compra, deixe "Só com valor" ligado: se o card ainda não tem o valor, o envio espera você preencher.<br>Em <b>origens</b>, escolha de onde o lead precisa ter vindo para o evento sair. Ex.: "Novo lead → Lead" só para Landing page, para lead criado à mão não contar como Lead nas campanhas.</div>
         </section>
