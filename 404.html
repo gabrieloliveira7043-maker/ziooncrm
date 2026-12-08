@@ -1787,6 +1787,11 @@ body.card-dragging .kanban-card:hover { transform: none; }
 .crm-actions > button { display: inline-flex; align-items: center; gap: 6px; padding: 0 13px; background: var(--surface); border: 1px solid var(--border2); color: var(--text); }
 .crm-actions > button.btn-add-lead { background: var(--btn-bg); color: var(--btn-text); border-color: var(--btn-bg); }
 .crm-actions > button br { display: none; }
+.kanban-card.kb-selecting { cursor: pointer; }
+.kanban-card.kb-selected { outline: 2px solid var(--accent); outline-offset: -2px; }
+.kb-check { float: right; width: 16px; height: 16px; margin: 0 0 4px 8px; pointer-events: none; }
+#kb-selbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 60; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); background: var(--surface); border: 1px solid var(--border2); border-radius: 14px; padding: 10px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.35); font-size: 13px; color: var(--text); }
+@media (max-width: 768px) { #kb-selbar { bottom: 80px; } }
 .kc-chips { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 7px; }
 .kc-chip { font-size: 10.5px; font-weight: 700; border-radius: 6px; padding: 2px 7px; background: var(--surface3); color: var(--muted2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kc-chip.kc-origin { background: var(--blue-dim); color: var(--blue); }
@@ -3880,6 +3885,7 @@ html.is-partner #admin-logins-list .admin-login-card > div:has(> [onclick^="save
             <option value="all">Geral</option>
           </select>
  <button class="btn-manage-stages" id="btn-sum-pipe" onclick="openSummaryPipeline()" style="margin-right:8px;display:none;" title="Gerar o resumo da IA de todos os cards da pipeline"><i data-ico="sparkles"></i> Resumir pipeline</button>
+          <button class="btn-manage-stages" id="btn-select-cards" onclick="selToggleMode()" style="margin-right:8px;" title="Escolher cards de várias colunas para transferir">Selecionar cards</button>
           <button class="btn-manage-stages" id="btn-bulk-assign" onclick="openBulkAssign()" style="margin-right:8px;display:none;" title="Passar vários cards de um responsável para outro"><i data-ico="swap"></i> Transferir responsável</button>
           <select class="crm-month-select" id="crm-attendant-filter" onchange="_crmAttendantFilter = this.value; renderKanban(); renderFunilChart(); renderFunilEvolucao();" title="Filtrar pelo atendente (WhatsApp que atende o lead)" style="display:none;">
             <option value="all">Todos os atendentes</option>
@@ -8529,6 +8535,7 @@ function switchView(view) {
     view = firstAllowedView();
   }
   try { localStorage.setItem('crm_last_view', JSON.stringify({ view, at: Date.now() })); } catch (e) {}
+  if (view !== 'crm') selStop();
   ['report','analise','clientes','automacoes','agenteia','calendario','atividades','capi','historico','instagram','posts','prospeccao','crm','ajuda','conta','whatsapp','campanhas','chat','cadencia','contatos','integracoes','modelos','relatorios'].forEach(v => {
     const el = document.getElementById('nav-' + v);
     if (el) el.classList.toggle('active', v === view);
@@ -18370,13 +18377,13 @@ function renderChatHeader() {
       <div style="font-size:15px;font-weight:600;color:var(--text);">${escapeHtml(chatName(c, lead))}</div>
       <div style="font-size:12px;color:var(--muted2);display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:2px;">
         <span>${escapeHtml(c.isGroup ? 'Grupo do WhatsApp' : c.channel === 'instagram' ? 'Instagram' + (c.igUsername ? ' · @' + c.igUsername : '') : (chatFormatPhone(c.phone) || 'Número oculto pelo WhatsApp'))}</span>
-        ${waHasMultiple(_chatAct) && sibs.length < 2 ? `<span class="chat-tag" style="background:var(--surface3);color:var(--text);">${uiIco('phone', 12)} via ${escapeHtml(waLineLabel(_chatAct, c.line || waLineOfKey(c.id)))}</span>` : ''}
+        ${waHasMultiple(_chatAct) && sibs.length < 2 && (c.isGroup || !c.phone || c.channel === 'instagram') ? `<span class="chat-tag" style="background:var(--surface3);color:var(--text);">${uiIco('phone', 12)} via ${escapeHtml(waLineLabel(_chatAct, c.line || waLineOfKey(c.id)))}</span>` : ''}
         ${stage ? `<span class="chat-tag" style="background:var(--accent-glow);color:var(--text);">Lead · ${escapeHtml(stage)}</span>` : ''}
         ${c.dispatchSource ? `<span class="chat-tag" style="background:var(--surface3);color:var(--muted2);">${escapeHtml(c.dispatchSource)}</span>` : ''}
         ${c.assignedName ? `<span class="chat-tag" style="background:var(--blue-dim);color:var(--blue);">Responsável: ${escapeHtml(c.assignedTo === me.uid ? 'você' : c.assignedName)}</span>` : '<span class="chat-tag" style="background:var(--surface3);color:var(--muted2);">Sem responsável</span>'}
         ${tagChips}
       </div>
-      ${sibs.length > 1 ? `<div class="chat-line-switch" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;font-size:12px;color:var(--muted2);">${uiIco('phone', 12)} Conversa pelo número:${sibs.map(x => `<button class="chat-pill${x.id === c.id ? ' active' : ''}" style="padding:3px 10px;font-size:12px;" ${x.id === c.id ? 'disabled' : `onclick="openChat('${escapeJsString(x.id)}')"`} title="${x.id === c.id ? 'Conversa aberta' : 'Abrir a conversa deste contato por este número'}">${escapeHtml(waLineLabel(_chatAct, x.line || waLineOfKey(x.id)))}</button>`).join('')}</div>` : ''}
+      ${!c.isGroup && c.phone && c.channel !== 'instagram' && waHasMultiple(_chatAct) ? `<div class="chat-line-switch" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;font-size:12px;color:var(--muted2);">${uiIco('phone', 12)} Conversa pelo número:${(sibs.length ? sibs : [c]).map(x => `<button class="chat-pill${x.id === c.id ? ' active' : ''}" style="padding:3px 10px;font-size:12px;" ${x.id === c.id ? 'disabled' : `onclick="openChat('${escapeJsString(x.id)}')"`} title="${x.id === c.id ? 'Conversa aberta' : 'Abrir a conversa deste contato por este número'}">${escapeHtml(waLineLabel(_chatAct, x.line || waLineOfKey(x.id)))}</button>`).join('')}<button class="chat-pill" style="padding:3px 10px;font-size:12px;" onclick="openOtherLine()" title="Começar conversa com este contato por outro WhatsApp">＋ Outro número</button></div>` : ''}
     </div>
     ${!lead && c.phone && !chatContactFor(c, chatContactIndex(_chatAct)) ? `<button class="chat-pill" onclick="saveChatAsContact()" title="Guarda este número na base de contatos do CRM">＋ Salvar contato</button>` : ''}
     ${c.phone && !c.isGroup && c.channel !== 'instagram' ? `<button class="chat-pill" onclick="callWhatsApp({ phone: '${escapeJsString(c.phone)}', leadId: '${lead ? escapeJsString(lead.id) : ''}', act: '${escapeJsString(_chatAct || '')}', chatKey: '${escapeJsString(c.id)}', name: '${escapeJsString(chatName(c, lead))}' })" title="Abre a conversa no WhatsApp para ligar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg> Ligar</button>` : ''}
@@ -20796,11 +20803,12 @@ function openNewChat(prefill) {
   if (_chatMsgUnsub) { _chatMsgUnsub(); _chatMsgUnsub = null; }
   stopChatExtras();
   _chatOpenKey = null;
+  _chatNewLead = (prefill && prefill.lead) || null;
   document.getElementById('chat-wrap').classList.add('open');
   document.getElementById('chat-main').innerHTML = `
     <div class="chat-head"><button class="chat-pill chat-back" onclick="closeChat(true)">←</button><div style="font-size:15px;font-weight:600;color:var(--text);">Nova conversa</div></div>
     <div style="padding:20px;max-width:420px;">
-      ${chatLines(_chatAct).length > 1 ? `<label class="field-label">Enviar pelo WhatsApp</label><select id="chat-new-line" class="field-input" style="margin-bottom:10px;">${chatLines(_chatAct).map(l => `<option value="${escapeHtml(l.id)}" ${_chatLineFilter === l.id ? 'selected' : ''}>${escapeHtml(l.label)}</option>`).join('')}</select>` : ''}
+      ${chatLines(_chatAct).length > 1 ? `<label class="field-label">Enviar pelo WhatsApp</label><select id="chat-new-line" class="field-input" style="margin-bottom:10px;">${chatLines(_chatAct).map(l => `<option value="${escapeHtml(l.id)}" ${((prefill && prefill.line) || _chatLineFilter) === l.id ? 'selected' : ''}>${escapeHtml(l.label)}</option>`).join('')}</select>` : ''}
       <label class="field-label">Número com DDD</label>
       <input id="chat-new-phone" class="field-input" placeholder="(61) 99999-9999" style="margin-bottom:10px;">
       <label class="field-label">Nome (opcional)</label>
@@ -20850,6 +20858,45 @@ async function openChatWith({ act, phone, jid, name, line }) {
   if (chat) { openChat(chat.id); return; }
   if (!phone) { showToast('O WhatsApp escondeu o número deste contato e ainda não há conversa com ele no Chat.', 'warning'); return; }
   openNewChat({ phone, name });
+}
+
+let _chatNewLead = null;
+// Depois da primeira mensagem por outro número: o responsável atual fica e o novo número entra junto.
+async function addLeadLine(info, phone, line) {
+  _chatNewLead = null;
+  const lead = info && findLead(info.id);
+  if (!lead || chatPhoneKey(phone) !== chatPhoneKey(lead.phone)) return;
+  const upd = {};
+  const current = leadAttendantLine(lead) || info.fromLine;
+  if (!lead.assignedLine && current) upd.assignedLine = lead.assignedLine = current;
+  const extra = new Set(Array.isArray(lead.extraLines) ? lead.extraLines : []);
+  extra.add(line);
+  upd.extraLines = lead.extraLines = [...extra];
+  const by = chatMe().name;
+  upd.history = lead.history = [...(Array.isArray(lead.history) ? lead.history : []), { stage: 'Conversa iniciada pelo número ' + waLineLabel(lead.act, line), at: new Date().toLocaleString('pt-BR'), ...(by ? { by } : {}) }];
+  const cached = (_leadsCache || []).find(l => l.id === lead.id);
+  if (cached) Object.assign(cached, upd);
+  try {
+    if (lead._docId) await window._fb.saveLeadsBatch([{ _docId: lead._docId, ...upd }]);
+    else await saveLeadToDb(lead);
+  } catch (e) { console.warn('Número novo não gravado no lead:', e); }
+}
+// Lista os números que ainda não têm conversa com este contato.
+function openOtherLine() {
+  const c = _chatItems.find(x => x.id === _chatOpenKey);
+  if (!c || !c.phone) return;
+  const used = new Set(chatSiblings(c).concat(c).map(x => x.line || waLineOfKey(x.id) || WA_MAIN));
+  const free = chatLines(_chatAct).filter(l => !used.has(l.id));
+  if (!free.length) return showToast('Este contato já tem conversa em todos os números que você usa.', 'info');
+  openHuvenModal('Conversar por outro número', `<div class="integ-muted" style="font-size:12.5px;margin-bottom:10px;">Escolha o número. Ele passa a aparecer no card depois da primeira mensagem.</div>
+    ${free.map(l => `<button class="move-stage-btn" onclick="startOtherLine('${escapeJsString(l.id)}')">${escapeHtml(l.label)}</button>`).join('')}`, 420);
+}
+function startOtherLine(line) {
+  const c = _chatItems.find(x => x.id === _chatOpenKey);
+  if (!c) return;
+  const lead = chatLeadFor(c, chatLeadIndex(_chatAct));
+  closeHuvenModal();
+  openNewChat({ phone: c.phone, name: chatName(c, lead), line, lead: lead ? { id: lead.id, fromLine: c.line || waLineOfKey(c.id) || WA_MAIN } : null });
 }
 
 function openLeadChat(id) {
@@ -20919,6 +20966,7 @@ async function sendNewChat() {
     if (document.getElementById('chat-new-save') && document.getElementById('chat-new-save').checked) await saveContactToBase(_chatAct, phone, name).catch(() => null);
     const me = chatMe();
     await window._fb.updateInboxChat(_chatAct, r.chatKey, { assignedTo: me.uid, assignedName: me.name, assignedAt: new Date().toISOString() }).catch(() => {});
+    await addLeadLine(_chatNewLead, phone, line);
     openChat(r.chatKey);
   } catch (e) {
     fb.style.color = 'var(--red)'; fb.textContent = e.message;
@@ -25379,6 +25427,7 @@ function leadVisibleToMe(lead) {
   if (!lines) return true;
   const cs = lead.cloudCadence || {};
   const line = leadAttendantLine(lead) || (cs.chatKey ? waLineOfKey(cs.chatKey) : '');
+  if ((Array.isArray(lead.extraLines) ? lead.extraLines : []).some(id => lines.includes(id))) return true;
   return !!line && lines.includes(line) && personVisibleToMe(lead);
 }
 // Atendentes por pessoa: um número pode ter vários nomes ("Gustavo, Vitor Gabriel").
@@ -25505,6 +25554,7 @@ function renderKanbanNow() {
   // Com um card sendo arrastado, redesenhar tiraria o card da mão: redesenha quando ele for solto.
   if (_cardDrag && _cardDrag.active) { _kanbanRenderDeferred = true; return; }
   _kbQueue = [];
+  _selShown = new Map();
   const sel = document.getElementById('crm-client-select');
   const fromSel = sel && sel.value !== 'all' ? sel.value : null;
   const filterAct = isAdmin ? (fromSel || crmClientFilter) : crmClientFilter;
@@ -25628,6 +25678,16 @@ function renderKanbanNow() {
     }
     headerLeft.appendChild(titleDiv);
     headerLeft.appendChild(editBtn);
+    if (_sel.on && stageLeads.length) {
+      const colIds = stageLeads.map(l => l.id);
+      stageLeads.forEach(l => _selShown.set(l.id, l));
+      const pickBtn = document.createElement('button');
+      pickBtn.className = 'col-auto-btn';
+      pickBtn.title = 'Marcar ou desmarcar todos os cards desta coluna';
+      pickBtn.textContent = colIds.every(i => _sel.ids.has(i)) ? '☑ Todos' : '☐ Todos';
+      pickBtn.addEventListener('click', e => { e.stopPropagation(); selColumn(colIds); });
+      headerLeft.appendChild(pickBtn);
+    }
     if (filterAct) {
       const colAuto = columnAutomation(filterAct, stage.id);
       const autoBtn = document.createElement('button');
@@ -25737,7 +25797,11 @@ function renderKanbanNow() {
       const card = document.createElement('div');
       card.className = 'kanban-card';
       card.dataset.id = lead.id;
-      bindCardDrag(card);
+      if (_sel.on) {
+        card.classList.add('kb-selecting');
+        if (_sel.ids.has(lead.id)) card.classList.add('kb-selected');
+        card.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); selCard(lead.id, card); }, true);
+      } else bindCardDrag(card);
       let cardHTML = '';
       const safeLeadId = escapeJsString(lead.id);
       const tagAct = normalizeActValue(lead.act);
@@ -25753,6 +25817,10 @@ function renderKanbanNow() {
       const actChip = actLeadChip(lead);
       if (actChip) chips.push(actChip);
       if (att) chips.push(`<span class="kc-chip" style="background:var(--blue-dim);color:var(--blue);" title="Responsável: ${att.api ? 'atendido pela API oficial' : 'WhatsApp que atende este lead'}">${uiIco('user', 11)} ${escapeHtml(limitText(att.name, 24))}${att.api ? ' · API' : ''}</span>`);
+      (Array.isArray(lead.extraLines) ? lead.extraLines : []).filter(id => !att || id !== att.id).forEach(id => {
+        const ln = waLines(lead.act).find(x => x.id === id);
+        if (ln) chips.push(`<span class="kc-chip" style="background:var(--blue-dim);color:var(--blue);" title="Também tem conversa por este número">${uiIco('phone', 11)} ${escapeHtml(limitText(ln.attendant || ln.label, 24))}</span>`);
+      });
       if (lead.aiSummary && leadSummaryOn(lead.act)) chips.push(aiSummaryChip(lead.aiSummary));
       if (leadNoWhatsApp(lead)) chips.push(`<span class="kc-chip" style="background:rgba(248,113,113,.14);color:var(--red);" title="A automação tentou enviar e este número não tem WhatsApp. Corrija o telefone no card.">${uiIco('alert', 11)} Sem WhatsApp</span>`);
       if (lead.redeSocial && !String(lead.origem || '').toLowerCase().includes(String(lead.redeSocial).toLowerCase())) chips.push(`<span class="kc-chip">${escapeHtml(limitText(lead.redeSocial, 30))}</span>`);
@@ -25779,7 +25847,7 @@ function renderKanbanNow() {
       </div>
       ${(() => { const b = (mqlLeadIsMql(lead) ? '<span class="card-btn" style="cursor:default;font-size:10px;font-weight:800;color:#1FA855;border-color:#1FA855;" title="Bate com a regra de MQL do cliente">🎯 MQL</span>' : '') + (whatsappCardBadge(lead, !!waLink) || ''); return b ? `<div class="card-badges">${b}</div>` : ''; })()}`;
       cardHTML = cardHTML.replace(`openFirstWhatsAppMessage('${lead.id}')`, `openFirstWhatsAppMessage('${safeLeadId}')`);
-      card.innerHTML = cardHTML;
+      card.innerHTML = (_sel.on ? `<input type="checkbox" class="kb-check" aria-label="Selecionar card" ${_sel.ids.has(lead.id) ? 'checked' : ''}>` : '') + cardHTML;
       cardsDiv.appendChild(card);
     };
       filteredLeads.slice(0, KANBAN_FIRST_CARDS).forEach(appendCard);
@@ -26059,11 +26127,12 @@ async function commitCardOrder(stageId, orderedIds, movedId) {
     const stageLabel = (getStages(targetAct || movedLead.act, leadPipeline(movedLead)).find(s => s.id === stageId) || {}).label || stageId;
     if (targetAct && !movedLead.act) movedLead.act = targetAct;
     auditMove(movedLead, movedLead.stage, stageLabel, 'arrastando');
+    const entry = moveEntry(movedLead, leadPipeline(movedLead), stageId, 'arrastando');
     movedLead.stage = stageId;
     movedLead.updatedAt = nowIso;
     movedLead.stageChangedAt = nowIso;
     if (!movedLead.history) movedLead.history = [];
-    movedLead.history.push({ stage: stageLabel, at: new Date().toLocaleString('pt-BR') });
+    movedLead.history.push(entry);
     changed.delete(movedLead);
   }
   _leadsCache = leads;
@@ -26552,8 +26621,8 @@ function showHistory(id) {
           ${i < history.length - 1 ? '<div style="width:1px;flex:1;background:var(--border2);margin:3px 0;min-height:20px;"></div>' : ''}
         </div>
         <div>
-          <div style="font-size:13px;font-weight:500;color:var(--text);">${escapeHtml(h.stage)}</div>
-          <div style="font-size:11px;color:var(--muted);font-family:JetBrains Mono,monospace;">${escapeHtml(h.at)}</div>
+          <div style="font-size:13px;font-weight:500;color:var(--text);">${escapeHtml(h.from ? h.from + ' → ' + h.to : h.stage)}</div>
+          <div style="font-size:11px;color:var(--muted);font-family:JetBrains Mono,monospace;">${escapeHtml(h.at)}${h.from && h.by ? ' · ' + escapeHtml(h.by) : ''}${h.from && h.how ? ' · ' + escapeHtml(h.how) : ''}</div>
           ${h.call ? `<div style="display:flex;gap:6px;margin-top:4px;">
             <button class="chat-pill" style="padding:2px 8px;font-size:11px;${h.result === 'atendeu' ? 'background:var(--green-dim);' : ''}" onclick="saveCallResult('${escapeJsString(lead.id)}', 'atendeu', ${i})">✅ Atendeu</button>
             <button class="chat-pill" style="padding:2px 8px;font-size:11px;${h.result === 'nao_atendeu' ? 'background:var(--red-dim);' : ''}" onclick="saveCallResult('${escapeJsString(lead.id)}', 'nao_atendeu', ${i})">❌ Não atendeu</button>
@@ -26588,8 +26657,8 @@ function openMoveModal(id) {
     </button>`).join('') + (() => {
       const others = pipelineList(lead.act).filter(p => p.id !== leadPipeline(lead));
       return others.length ? `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:14px 0 6px;">Mover para outro pipeline</div>` + others.map(p => {
-        const first = (getStages(lead.act, p.id) || [])[0];
-        return first ? `<button class="move-stage-btn" onclick="moveLeadTo('${escapeJsString(id)}','${escapeJsString(first.id)}','${escapeJsString(p.id)}')"><div class="move-stage-dot" style="background:var(--accent)"></div>${escapeHtml(p.name)} <span style="margin-left:auto;font-size:11px;color:var(--muted);">${escapeHtml(first.label)}</span></button>` : '';
+        const cols = getStages(lead.act, p.id) || [];
+        return cols.length ? `<details><summary class="move-stage-btn" style="list-style:none;cursor:pointer;"><div class="move-stage-dot" style="background:var(--accent)"></div>${escapeHtml(p.name)} <span style="margin-left:auto;font-size:11px;color:var(--muted);">escolher coluna ▾</span></summary><div style="padding-left:18px;">${cols.map(st => `<button class="move-stage-btn" onclick="moveLeadTo('${escapeJsString(id)}','${escapeJsString(st.id)}','${escapeJsString(p.id)}')">${escapeHtml(st.label)}</button>`).join('')}</div></details>` : '';
       }).join('') : '';
     })();
 
@@ -26658,43 +26727,181 @@ function bulkMoveCount() {
 async function runBulkMove() {
   const ctx = _bulkMove;
   if (!ctx) return;
-  const ids = new Set([...document.querySelectorAll('#bm-list input:checked')].map(i => i.value));
-  if (!ids.size) return showToast('Marque pelo menos um lead.', 'warning');
-  const [destPid, destStage] = (document.getElementById('bm-dest').value || '').split('|');
-  if (!destStage) return;
-  const label = (destPid !== ctx.pid ? pipelineName(ctx.act, destPid) + ' › ' : '') + ((getStages(ctx.act, destPid).find(s => s.id === destStage) || {}).label || destStage);
-  if (!await showConfirm(`Mover ${ids.size} lead(s) para "${label}"?`, 'Mover em massa', 'Mover', false)) return;
+  const ids = [...document.querySelectorAll('#bm-list input:checked')].map(i => i.value);
+  if (!ids.length) return showToast('Marque pelo menos um lead.', 'warning');
+  const [pid, stage] = (document.getElementById('bm-dest').value || '').split('|');
+  if (!stage) return;
+  const label = moveLabel(ctx.act, pid, stage);
+  if (!await showConfirm(`Mover ${ids.length} lead(s) para "${label}"?`, 'Mover em massa', 'Mover', false)) return;
   const btn = document.getElementById('bm-btn');
   if (btn) { btn.disabled = true; btn.textContent = 'Movendo...'; }
+  if (await applyMoves(ctx.act, ids.map(id => ({ id, pid, stage })), 'em massa')) closeHuvenModal();
+  else if (btn) { btn.disabled = false; bulkMoveCount(); }
+}
+
+// ===== TRANSFERIR CARDS: motor, histórico e seleção no funil =====
+function moveLabel(act, pid, stageId) {
+  const col = (getStages(act, pid).find(s => s.id === stageId) || {}).label || stageId;
+  return pipelineList(act).length > 1 ? pipelineName(act, pid) + ' › ' + col : col;
+}
+// Registro do histórico do card. Chamar ANTES de mudar o lead. "stage" mantém o formato que os relatórios leem.
+function moveEntry(lead, pid, stageId, how) {
+  const act = normalizeActValue(lead.act || getActForStages());
+  const fromPid = leadPipeline(lead);
+  const col = (getStages(act, pid).find(s => s.id === stageId) || {}).label || stageId;
+  const p = window._fb && window._fb.getProfile ? window._fb.getProfile() : null;
+  const by = p ? (p.personName || p.name || p.login || '') : '';
+  return {
+    stage: pid !== fromPid ? pipelineName(act, pid) + ' › ' + col : col,
+    from: moveLabel(act, fromPid, getArteAzulejoStageForBoard(lead, act)),
+    to: moveLabel(act, pid, stageId),
+    at: new Date().toLocaleString('pt-BR'), how, ...(by ? { by } : {})
+  };
+}
+// moves: [{ id, pid, stage }]
+async function applyMoves(act, moves, how) {
   if (typeof muteLeadNotifier === 'function') muteLeadNotifier(20000);
   const nowIso = new Date().toISOString();
-  const at = new Date().toLocaleString('pt-BR');
-  const items = [];
   const leads = getLeads();
-  leads.forEach(l => {
-    if (!ids.has(l.id)) return;
-    l.stage = destStage;
-    if (destPid !== ctx.pid || l.pipeline) l.pipeline = destPid;
+  const byId = new Map(leads.map(l => [l.id, l]));
+  const items = [], done = [], loose = [], count = new Map();
+  moves.forEach(m => {
+    const l = byId.get(m.id);
+    if (!l || !m.stage || (leadPipeline(l) === m.pid && getArteAzulejoStageForBoard(l, act) === m.stage)) return;
+    const entry = moveEntry(l, m.pid, m.stage, how);
+    if (m.pid !== leadPipeline(l) || l.pipeline) l.pipeline = m.pid;
+    l.stage = m.stage;
     l.updatedAt = nowIso; l.stageChangedAt = nowIso;
     l._crmOrder = null; // entra no topo da coluna de destino
-    l.history = (Array.isArray(l.history) ? l.history : []).concat([{ stage: label + ' (em massa)', at }]);
+    l.history = (Array.isArray(l.history) ? l.history : []).concat([entry]);
     const item = { stage: l.stage, updatedAt: nowIso, stageChangedAt: nowIso, _crmOrder: null, history: l.history };
     if (l.pipeline) item.pipeline = l.pipeline;
-    if (l._docId) items.push({ _docId: l._docId, ...item });
+    if (l._docId) items.push({ _docId: l._docId, ...item }); else loose.push(l);
+    const key = entry.from + ' para ' + entry.to;
+    count.set(key, (count.get(key) || 0) + 1);
+    done.push(l);
   });
+  if (!done.length) { showToast('Esses cards já estão no destino escolhido.', 'warning'); return false; }
   _leadsCache = leads;
   if (typeof syncLeadNotifierKnownKeys === 'function') syncLeadNotifierKnownKeys(leads);
+  let ok = true;
   try {
-    await window._fb.saveLeadsBatch(items);
-    closeHuvenModal();
-    showToast(`${ids.size} lead(s) movido(s) para "${label}".`, 'success');
-    leads.filter(l => ids.has(l.id)).slice(0, 20).forEach(l => afterSaleMove(l, { noAsk: true }));
-    auditLog(ctx.act, 'mover', `Moveu em massa ${ids.size} lead(s) de ${auditStageLabel(ctx.act, ctx.stageId)} para ${label}`);
+    if (items.length) await window._fb.saveLeadsBatch(items);
+    for (const l of loose) await saveLeadToDb(l);
+    showToast(`${done.length} lead(s) movido(s).`, 'success');
+    done.slice(0, 20).forEach(l => afterSaleMove(l, { noAsk: true }));
+    count.forEach((n, key) => auditLog(act, 'mover', `Moveu ${n} lead(s) de ${key} (${how})`));
   } catch (e) {
+    ok = false;
     showToast('Erro ao mover: ' + e.message, 'error', 7000);
-    if (btn) { btn.disabled = false; bulkMoveCount(); }
   }
   renderKanban(); renderFunilChart(); renderFunilEvolucao();
+  return ok;
+}
+
+let _sel = { on: false, act: '', ids: new Set() };
+let _selShown = new Map();
+function selToggleMode() {
+  if (_sel.on) return selStop();
+  const act = normalizeActValue(getActForStages());
+  if (!act) return showToast('Escolha o cliente primeiro.', 'warning');
+  _sel = { on: true, act, ids: new Set() };
+  renderKanban(); selBar();
+}
+function selStop() {
+  if (!_sel.on) return;
+  _sel = { on: false, act: '', ids: new Set() };
+  const bar = document.getElementById('kb-selbar'); if (bar) bar.remove();
+  const btn = document.getElementById('btn-select-cards'); if (btn) btn.textContent = 'Selecionar cards';
+  renderKanban();
+}
+function selBar() {
+  let bar = document.getElementById('kb-selbar');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'kb-selbar'; document.body.appendChild(bar); }
+  const btn = document.getElementById('btn-select-cards'); if (btn) btn.textContent = 'Sair da seleção';
+  const n = _sel.ids.size;
+  bar.innerHTML = `<b>${n} card(s) selecionado(s)</b>
+    <button class="chat-pill" onclick="selMql()">🎯 Marcar todos MQL</button>
+    <button class="chat-pill" onclick="selClear()">Limpar</button>
+    <button class="chat-pill active" onclick="selOpenMove()">Mover para...</button>
+    <button class="chat-pill" onclick="selStop()">Cancelar</button>`;
+}
+function selCard(id, card) {
+  if (_sel.ids.has(id)) _sel.ids.delete(id); else _sel.ids.add(id);
+  card.classList.toggle('kb-selected', _sel.ids.has(id));
+  const box = card.querySelector('.kb-check'); if (box) box.checked = _sel.ids.has(id);
+  selBar();
+}
+function selColumn(ids) {
+  const all = ids.every(i => _sel.ids.has(i));
+  ids.forEach(i => { if (all) _sel.ids.delete(i); else _sel.ids.add(i); });
+  renderKanban(); selBar();
+}
+function selMql() {
+  if (!mqlRulesOf(_sel.act).length) return showToast('Salve a regra de MQL primeiro, no botão 🎯 MQL do funil.', 'warning', 6000);
+  const hits = [..._selShown.values()].filter(mqlLeadIsMql);
+  if (!hits.length) return showToast('Nenhum card MQL aparece nesta tela.', 'warning');
+  hits.forEach(l => _sel.ids.add(l.id));
+  renderKanban(); selBar();
+}
+function selClear() { _sel.ids.clear(); renderKanban(); selBar(); }
+
+// Janela de destino: todos juntos, por coluna de origem ou card a card.
+let _selMove = null;
+function selOpenMove() {
+  const act = _sel.act;
+  if (normalizeActValue(getActForStages()) !== act) return selStop();
+  const leads = getLeads().filter(l => _sel.ids.has(l.id) && leadMatchesClient(l, act));
+  if (!leads.length) return showToast('Marque pelo menos um card.', 'warning');
+  const pipes = pipelineList(act);
+  const other = pipes.find(p => p.id !== currentPipeline(act)) || pipes[0];
+  _selMove = { act, leads, mode: 'all', pid: other.id };
+  openHuvenModal(`Mover ${leads.length} card(s)`, `
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+      ${[['all', 'Todos no mesmo lugar'], ['origin', 'Por coluna de origem'], ['each', 'Um por um']].map(([k, t]) => `<button class="chat-pill" data-selmode="${k}" onclick="selMode('${k}')">${t}</button>`).join('')}
+    </div>
+    <div id="sel-rows" style="max-height:360px;overflow:auto;"></div>
+    <div class="integ-muted" style="font-size:12px;margin-top:10px;">Se a coluna de destino tiver automação ligada, os leads movidos entram nela.</div>
+    <button class="btn-save" id="sel-go" style="width:auto;padding:9px 16px;margin-top:10px;" onclick="selRun()">Mover ${leads.length} card(s)</button>`, 620);
+  selMode('all');
+}
+function selOriginKey(l) { return leadPipeline(l) + '|' + getArteAzulejoStageForBoard(l, _selMove.act); }
+function selPickHtml(key, label) {
+  const act = _selMove.act;
+  const opt = (v, t, on) => `<option value="${escapeHtml(v)}" ${on ? 'selected' : ''}>${escapeHtml(t)}</option>`;
+  return `<div data-selrow="${escapeHtml(key)}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:5px 0;border-bottom:1px solid var(--border);">
+    <span style="flex:1;min-width:130px;font-size:13px;color:var(--text);">${label}</span>
+    <select class="field-input sel-pipe" aria-label="Pipeline" style="width:auto;flex:1;min-width:130px;margin:0;" onchange="selFillCols(this)">${pipelineList(act).map(p => opt(p.id, p.name, p.id === _selMove.pid)).join('')}</select>
+    <select class="field-input sel-col" aria-label="Coluna" style="width:auto;flex:1;min-width:130px;margin:0;">${getStages(act, _selMove.pid).map(st => opt(st.id, st.label)).join('')}</select>
+  </div>`;
+}
+function selFillCols(pipeSel) {
+  pipeSel.parentElement.querySelector('.sel-col').innerHTML = getStages(_selMove.act, pipeSel.value).map(st => `<option value="${escapeHtml(st.id)}">${escapeHtml(st.label)}</option>`).join('');
+}
+function selMode(mode) {
+  _selMove.mode = mode;
+  const { act, leads } = _selMove;
+  document.querySelectorAll('[data-selmode]').forEach(b => b.classList.toggle('active', b.dataset.selmode === mode));
+  const originName = key => { const [p, st] = key.split('|'); return moveLabel(act, p, st); };
+  let html = '';
+  if (mode === 'all') html = selPickHtml('all', 'Destino');
+  else if (mode === 'origin') {
+    const groups = new Map();
+    leads.forEach(l => groups.set(selOriginKey(l), (groups.get(selOriginKey(l)) || 0) + 1));
+    html = [...groups].map(([key, n]) => selPickHtml(key, `${escapeHtml(originName(key))} (${n})`)).join('');
+  } else html = leads.map(l => selPickHtml(l.id, `${escapeHtml(l.name || 'Sem nome')}<br><span class="integ-muted" style="font-size:11px;">${escapeHtml(originName(selOriginKey(l)))}</span>`)).join('');
+  document.getElementById('sel-rows').innerHTML = html;
+}
+async function selRun() {
+  const { act, leads, mode } = _selMove;
+  const dest = new Map([...document.querySelectorAll('[data-selrow]')].map(r => [r.dataset.selrow, { pid: r.querySelector('.sel-pipe').value, stage: r.querySelector('.sel-col').value }]));
+  const moves = leads.map(l => ({ id: l.id, ...dest.get(mode === 'all' ? 'all' : mode === 'origin' ? selOriginKey(l) : l.id) })).filter(m => m.stage);
+  const where = mode === 'all' ? ` para "${moveLabel(act, moves[0].pid, moves[0].stage)}"` : ' para os destinos escolhidos';
+  if (!await showConfirm(`Mover ${moves.length} card(s)${where}?`, 'Transferir cards', 'Mover', false)) return;
+  const btn = document.getElementById('sel-go');
+  if (btn) { btn.disabled = true; btn.textContent = 'Movendo...'; }
+  if (await applyMoves(act, moves, 'seleção de cards')) { closeHuvenModal(); selStop(); }
+  else if (btn) { btn.disabled = false; btn.textContent = `Mover ${moves.length} card(s)`; }
 }
 
 // ----- Transferir responsável em massa: todos os cards de um responsável (ou sem responsável) passam para outro -----
@@ -26894,8 +27101,10 @@ async function saveSaleNotify(act) {
 function moveLeadTo(id, stageId, pipelineId) {
   const leads = getLeads();
   const idx = leads.findIndex(l => l.id === id);
-  if (idx !== -1 && pipelineId) leads[idx].pipeline = pipelineId;
-  if (idx !== -1 && (leads[idx].stage !== stageId || pipelineId)) {
+  const moves = idx !== -1 && (leads[idx].stage !== stageId || (pipelineId && pipelineId !== leadPipeline(leads[idx])));
+  const entry = moves ? moveEntry(leads[idx], pipelineId || leadPipeline(leads[idx]), stageId, 'botão Mover') : null;
+  if (moves && pipelineId) leads[idx].pipeline = pipelineId;
+  if (moves) {
     if (typeof muteLeadNotifier === 'function') muteLeadNotifier(12000);
     const targetAct = normalizeLeadAccountId(leads[idx]) || leads[idx].act || getActForStages();
     if (targetAct && !leads[idx].act) leads[idx].act = targetAct;
@@ -26911,7 +27120,7 @@ function moveLeadTo(id, stageId, pipelineId) {
     );
     targetStageLeads.forEach((lead, order) => { lead._crmOrder = order + 1; });
     if (!leads[idx].history) leads[idx].history = [];
-    leads[idx].history.push({ stage: stageLabel, at: new Date().toLocaleString('pt-BR') });
+    leads[idx].history.push(entry);
     _leadsCache = leads;
     if (typeof syncLeadNotifierKnownKeys === 'function') syncLeadNotifierKnownKeys(leads);
     const movedOne = leads[idx];
