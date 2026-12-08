@@ -22634,6 +22634,11 @@ function openAiAgent(login, actDirect) {
     <label class="ai-switch"><span>Atendente ligado</span><input type="checkbox" id="ai-enabled" ${a.enabled ? 'checked' : ''}></label>
     <div class="integ-muted" style="margin-top:8px;">A IA só responde a mensagens que o contato enviar (nunca puxa conversa) e para quando a equipe responde na conversa. Teste primeiro com o seu número.</div>
 
+    <div class="ai-sec"><div class="ai-t">Preencher tudo com um documento</div>
+      <div class="ai-h">Já tem o roteiro pronto? Suba o PDF, Word, .txt ou .md e a IA distribui o texto entre empresa, jeito de responder, objetivo e perguntas, regras e exemplos. Você revisa antes de salvar.</div>
+      <input type="file" class="field-input" accept=".pdf,.docx,.txt,.md,application/pdf,text/plain" onchange="aiFillFromDoc(this)" aria-label="Subir documento para preencher o agente">
+      <div id="ai-fill-result" class="ai-h" style="margin-top:8px;"></div></div>
+
     <div class="ai-sec"><div class="ai-t">Quem é o atendente</div>
       <div class="ai-row"><label>Nome do atendente<input class="field-input" id="ai-name" value="${escapeHtml(a.name)}" placeholder="Ex.: Camila"></label></div></div>
 
@@ -24209,6 +24214,43 @@ async function aiDocxText(file) {
   }
   throw new Error('texto não encontrado');
 }
+// "Preencher tudo com um documento": o servidor diz a qual campo vai cada trecho; o texto entra como está no documento.
+const AI_DOC_LABELS = { name: 'Nome do atendente', business: 'Sobre a empresa', tone: 'Como responder', goal: 'Objetivo da conversa', rules: 'Regras e proibições', examples: 'Conversas de exemplo' };
+// Texto mantendo as quebras de linha (o separador precisa delas).
+async function aiDocText(file) {
+  if (/\.docx$/i.test(file.name)) return await aiDocxText(file);
+  if (!/\.pdf$/i.test(file.name)) return await file.text();
+  await fileToText(file); // carrega o leitor de PDF
+  const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const pages = [];
+  for (let i = 1; i <= Math.min(pdf.numPages, 25); i++) pages.push((await (await pdf.getPage(i)).getTextContent()).items.map(it => it.str + (it.hasEOL ? '\n' : '')).join(''));
+  return pages.join('\n');
+}
+async function aiFillFromDoc(input) {
+  const file = input.files && input.files[0];
+  input.value = '';
+  const box = document.getElementById('ai-fill-result');
+  if (!file || !box) return;
+  const say = html => { box.innerHTML = html; };
+  try {
+    say('Lendo o documento e separando por campo... pode levar até 1 minuto.');
+    const text = (await aiDocText(file)).trim();
+    if (!text) throw new Error('arquivo sem texto (PDF só de imagem não é lido)');
+    const r = await window._fb.whatsapp('/ai/agent-doc', _aiAct, { text });
+    const keys = Object.keys(AI_DOC_LABELS).filter(k => (r.fields || {})[k]);
+    if (!keys.length) throw new Error('não achei instruções no documento');
+    const busy = keys.filter(k => document.getElementById('ai-' + k).value.trim());
+    if (busy.length && !await showConfirm(`Estes campos já têm texto e serão substituídos: ${busy.map(k => AI_DOC_LABELS[k]).join(', ')}. Nada é gravado até você clicar em Salvar.`, 'Preencher com o documento', 'Substituir', false)) return say('');
+    keys.forEach(k => { document.getElementById('ai-' + k).value = r.fields[k]; });
+    aiExamplesCount();
+    say(`<b style="color:var(--green);">Preenchido:</b> ${keys.map(k => AI_DOC_LABELS[k]).join(', ')}. Confira cada campo e clique em <b>Salvar</b>.`
+      + (r.cut && r.cut.length ? `<div style="color:var(--red);margin-top:6px;">Texto cortado por ser longo demais em: ${r.cut.map(k => AI_DOC_LABELS[k]).join(', ')}.</div>` : '')
+      + (r.truncated ? '<div style="color:var(--red);margin-top:6px;">O documento é muito grande: só o começo foi lido.</div>' : '')
+      + (r.leftovers ? `<details style="margin-top:6px;"><summary>Ficou de fora (confira se falta algo)</summary><div style="white-space:pre-wrap;max-height:180px;overflow:auto;margin-top:4px;">${escapeHtml(r.leftovers)}</div></details>` : ''));
+  } catch (e) { say(`<span style="color:var(--red);">Não consegui preencher: ${escapeHtml(e.message)}</span>`); }
+}
+window.aiFillFromDoc = aiFillFromDoc;
+
 async function aiDocLoad(input, fieldId, max) {
   const file = input.files && input.files[0];
   input.value = '';
