@@ -4693,6 +4693,7 @@ html.is-partner #admin-logins-list .admin-login-card > div:has(> [onclick^="save
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <select id="cadence-client-select" class="field-input" style="display:none; width:auto; padding:8px 10px; font-size:13px;" onchange="onCadenceClientChange()"></select>
             <button class="btn-save" style="width:auto; padding:10px 18px;" onclick="openCadenceEditor()">+ Programar envio</button>
+            <button class="btn-save" style="width:auto; padding:10px 18px;" onclick="openRenameEditor()">Trocar nome de grupo</button>
           </div>
         </div>
         <div id="cadence-editor" style="display:none; background:var(--surface); border:1px solid var(--border); border-radius:var(--r2); padding:22px; margin-bottom:20px;"></div>
@@ -10791,7 +10792,7 @@ async function saveCampaign(start) {
 }
 
 // ===== CADÊNCIA: MENSAGENS PROGRAMADAS EM GRUPOS =====
-const CADENCE_TYPES = { text: 'Texto', image: 'Imagem', video: 'Vídeo', audio: 'Áudio (voz)', poll: 'Enquete', event: 'Evento (com lembretes)' };
+const CADENCE_TYPES = { text: 'Texto', image: 'Imagem', video: 'Vídeo', audio: 'Áudio (voz)', poll: 'Enquete', event: 'Evento (com lembretes)', rename: 'Nome do grupo' };
 // Lembretes do tipo "Evento": minutos antes do início (null = anúncio no dia/hora escolhidos em "Quando").
 const CADENCE_EVENT_REMINDERS = [
   { key: 'announce', label: 'Anúncio no dia e hora escolhidos em "Quando"', minutes: null, checked: true, title: '📅 *{nome}*' },
@@ -11216,11 +11217,125 @@ function duplicateCadenceItem(id) {
 
 // ----- Programar envio -----
 
+// ----- Troca programada do nome do grupo: sequência de nomes, com repetição semanal -----
+let _ren = null;
+function renameRowHtml(date, time, name) {
+  return `<div class="ren-row" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
+    <input type="date" class="field-input ren-date" value="${date}" style="width:auto;" aria-label="Data">
+    <input type="time" class="field-input ren-time" value="${time}" style="width:auto;" aria-label="Hora">
+    <input class="field-input ren-name" maxlength="100" value="${escapeHtml(name)}" placeholder="Nome do grupo" style="flex:1;min-width:180px;" aria-label="Nome do grupo">
+    ${_ren.mode === 'new' ? '<button type="button" class="chat-pill" aria-label="Tirar esta troca" onclick="this.closest(\'.ren-row\').remove()">×</button>' : ''}
+  </div>`;
+}
+async function openRenameEditor(copyFrom, options = {}) {
+  const act = cadenceAct();
+  if (!act) { showToast('Escolha o cliente primeiro.', 'warning'); return; }
+  const mode = options.mode || 'new';
+  const base = copyFrom ? new Date(copyFrom.sendAt) : new Date(Date.now() + 86400000);
+  _ren = { act, mode, ids: options.ids || (copyFrom && mode === 'edit-item' ? [copyFrom.id] : []), line: (copyFrom && copyFrom.line) || waDefaultLine(act), groups: [] };
+  let ov = document.getElementById('rename-modal');
+  if (!ov) { ov = document.createElement('div'); ov.id = 'rename-modal'; ov.className = 'modal-overlay stages-modal'; document.body.appendChild(ov); }
+  const lines = waLines(act).filter(l => !String(l.id).startsWith('api'));
+  if (lines.length && !lines.some(l => l.id === _ren.line)) _ren.line = lines[0].id;
+  ov.innerHTML = `<div class="modal-box ai-modal-box">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+      <div class="modal-title" style="margin-bottom:0;">${mode === 'new' ? 'Trocar nome de grupo' : mode === 'edit-series' ? `Editar trocas (${_ren.ids.length})` : 'Editar troca de nome'}</div>
+      <button class="btn-close-panel" onclick="closeRenameEditor()">×</button>
+    </div>
+    <div class="integ-muted" style="margin:8px 0 12px;font-size:12.5px;line-height:1.5;">Cada nome fica no grupo até a troca seguinte. O número escolhido precisa ter permissão para mudar o nome (em geral, ser administrador do grupo).</div>
+    ${mode === 'new' ? `
+      ${lines.length > 1 ? `<label class="field-label">WhatsApp</label><select class="field-input" style="margin-bottom:8px;" onchange="_renameLine(this.value)">${lines.map(l => `<option value="${escapeHtml(l.id)}" ${l.id === _ren.line ? 'selected' : ''}>${escapeHtml(l.label)}</option>`).join('')}</select>` : ''}
+      <label class="field-label">Grupos</label>
+      <input class="field-input" placeholder="Buscar grupo..." style="margin-bottom:6px;" oninput="const q=this.value.toLowerCase();document.querySelectorAll('#ren-groups label').forEach(l=>l.style.display=l.textContent.toLowerCase().includes(q)?'flex':'none')">
+      <div id="ren-groups" style="max-height:180px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px;color:var(--muted);">Carregando grupos...</div>`
+    : `<div style="font-size:13px;color:var(--text);">${escapeHtml((options.groupNames || [copyFrom.groupName || copyFrom.groupId]).join(', '))}</div>
+      ${mode === 'edit-series' ? '<div class="integ-muted" style="font-size:12px;margin-top:4px;">As datas continuam; o nome e o horário novos valem para todas as repetições.</div>' : ''}`}
+    <label class="field-label" style="margin-top:12px;display:block;">${mode === 'new' ? 'Sequência de nomes' : 'Quando e qual nome'}</label>
+    <div id="ren-rows">${renameRowHtml(toLocalDateInput(base), copyFrom ? toLocalTimeInput(base) : '00:00', copyFrom ? copyFrom.text || '' : '')}</div>
+    ${mode === 'new' ? `<button type="button" class="chat-pill" onclick="addRenameRow()">+ Adicionar troca</button>
+      <label class="field-label" style="margin-top:12px;display:block;">Repetir toda semana</label>
+      <select class="field-input" id="ren-weeks" style="max-width:240px;">${[1, 4, 8, 12, 26].map(n => `<option value="${n}">${n === 1 ? 'Não repetir' : 'Por ' + n + ' semanas'}</option>`).join('')}</select>` : ''}
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap;">
+      <span id="ren-fb" style="font-size:12px;align-self:center;margin-right:auto;"></span>
+      <button class="modal-btn-cancel" onclick="closeRenameEditor()">Cancelar</button>
+      <button class="modal-btn-save" onclick="saveRename(this)">${mode === 'new' ? 'Programar' : 'Salvar'}</button>
+    </div>
+  </div>`;
+  if (mode === 'edit-series') ov.querySelector('.ren-date').style.display = 'none';
+  ov.style.display = 'flex';
+  ov.classList.add('open');
+  if (mode === 'new') await loadRenameGroups(copyFrom ? copyFrom.groupId : '');
+}
+function closeRenameEditor() { const ov = document.getElementById('rename-modal'); if (ov) ov.remove(); _ren = null; }
+function _renameLine(line) { _ren.line = line; loadRenameGroups(''); }
+async function loadRenameGroups(preselect) {
+  const box = document.getElementById('ren-groups');
+  if (!box || !_ren) return;
+  box.textContent = 'Carregando grupos... na primeira vez pode levar até 1 minuto.';
+  try {
+    const r = await window._fb.whatsapp('/whatsapp/groups', _ren.act, { line: _ren.line });
+    if (!_ren) return;
+    _ren.groups = (r.groups || []).slice().sort((a, b) => String(a.subject).localeCompare(String(b.subject), 'pt-BR'));
+    box.innerHTML = _ren.groups.length ? _ren.groups.map(g => `<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);padding:4px 0;cursor:pointer;"><input type="checkbox" value="${escapeHtml(g.id)}" ${g.id === preselect ? 'checked' : ''}>${escapeHtml(g.subject)}</label>`).join('') : 'Nenhum grupo neste WhatsApp.';
+  } catch (e) { box.textContent = 'Não consegui carregar os grupos: ' + e.message; }
+}
+function addRenameRow() {
+  const rows = document.getElementById('ren-rows');
+  const last = rows.querySelector('.ren-row:last-child');
+  const d = last && last.querySelector('.ren-date').value ? new Date(last.querySelector('.ren-date').value + 'T12:00') : new Date();
+  d.setDate(d.getDate() + 1);
+  rows.insertAdjacentHTML('beforeend', renameRowHtml(toLocalDateInput(d), last ? last.querySelector('.ren-time').value : '00:00', ''));
+}
+async function saveRename(btn) {
+  const fb = document.getElementById('ren-fb');
+  const say = (t, color) => { fb.textContent = t; fb.style.color = color || 'var(--red)'; };
+  const rows = [...document.querySelectorAll('#ren-rows .ren-row')].map(r => ({ date: r.querySelector('.ren-date').value, time: r.querySelector('.ren-time').value, name: r.querySelector('.ren-name').value.trim() }));
+  if (!rows.length || rows.some(r => !r.date || !r.time || !r.name)) return say('Preencha data, hora e nome de cada troca.');
+  let items = [], updates = [];
+  const now = Date.now();
+  if (_ren.mode === 'new') {
+    const ids = [...document.querySelectorAll('#ren-groups input:checked')].map(i => i.value);
+    if (!ids.length) return say('Marque pelo menos um grupo.');
+    const weeks = Number(document.getElementById('ren-weeks').value) || 1;
+    if (weeks === 1 && rows.some(r => new Date(r.date + 'T' + r.time) <= now)) return say('Escolha datas e horas no futuro.');
+    const series = 'ren' + now.toString(36);
+    rows.forEach((r, n) => ids.forEach(id => {
+      for (let w = 0; w < weeks; w++) {
+        const d = new Date(r.date + 'T' + r.time);
+        d.setDate(d.getDate() + w * 7);
+        if (d > now) items.push({ seriesId: series + '-' + n, act: _ren.act, line: _ren.line, groupId: id, groupName: (_ren.groups.find(g => g.id === id) || {}).subject || id, type: 'rename', text: r.name, media: null, mentionAll: false, sendAt: d.toISOString() });
+      }
+    }));
+    if (!items.length) return say('Escolha datas e horas no futuro.');
+    if (items.length > CADENCE_MAX_ITEMS) return say(`São ${items.length} trocas; o máximo é ${CADENCE_MAX_ITEMS} por vez.`);
+  } else {
+    const r = rows[0];
+    updates = _ren.ids.map(id => {
+      const old = _cadenceItems.find(i => i.id === id);
+      if (!old) return null;
+      const d = new Date(_ren.mode === 'edit-series' ? old.sendAt : r.date + 'T' + r.time);
+      const [h, m] = r.time.split(':').map(Number);
+      d.setHours(h, m, 0, 0);
+      return { id, data: { text: r.name, sendAt: d.toISOString(), ...(old.status === 'draft' ? {} : { dueAt: d.toISOString() }) }, past: old.status !== 'draft' && d <= now };
+    }).filter(Boolean);
+    if (updates.some(u => u.past)) return say('Escolha um horário no futuro.');
+  }
+  btn.disabled = true; say('Salvando...', 'var(--muted)');
+  try {
+    if (_ren.mode === 'new') await window._fb.createGroupSchedules(items);
+    else await window._fb.updateGroupSchedules(updates.map(u => ({ id: u.id, data: u.data })));
+    showToast(_ren.mode === 'new' ? `${items.length} troca(s) de nome programada(s).` : 'Troca atualizada.', 'success');
+    closeRenameEditor();
+  } catch (e) { btn.disabled = false; say('Erro: ' + e.message); }
+}
+Object.assign(window, { openRenameEditor, closeRenameEditor, _renameLine, addRenameRow, saveRename });
+
 function toLocalDateInput(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 function toLocalTimeInput(d) { return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
 
 // options.mode: 'new' (padrão) | 'edit-item' (edita um envio) | 'edit-series' (edita todos os envios agendados da série)
 async function openCadenceEditor(copyFrom, options = {}) {
+  if (copyFrom && copyFrom.type === 'rename') return openRenameEditor(copyFrom, options);
   const act = cadenceAct();
   if (!act) { showToast('Escolha o cliente primeiro.', 'warning'); return; }
   const mode = options.mode || 'new';
@@ -22524,7 +22639,8 @@ function openAiAgent(login, actDirect) {
 
     <div class="ai-sec"><div class="ai-t">Sobre a empresa</div>
       <div class="ai-h">Tudo que a IA pode afirmar: o que vende, preços, horários, endereço, formas de pagamento, diferenciais, perguntas frequentes. Ela só usa o que estiver aqui.</div>
-      <textarea class="field-input" id="ai-business" rows="7" placeholder="Ex.: Somos a Clínica X, em Curitiba. Fazemos clareamento (a partir de R$ 600) e lentes. Atendemos de seg a sex, 8h às 18h...">${escapeHtml(a.business)}</textarea></div>
+      <textarea class="field-input" id="ai-business" rows="7" maxlength="20000" placeholder="Ex.: Somos a Clínica X, em Curitiba. Fazemos clareamento (a partir de R$ 600) e lentes. Atendemos de seg a sex, 8h às 18h...">${escapeHtml(a.business)}</textarea>
+      <div class="ai-row" style="margin-top:8px;"><label style="flex-basis:100%;">Subir documento (PDF, Word, .txt ou .md): o texto entra no campo acima<input type="file" class="field-input" accept=".pdf,.docx,.txt,.md,application/pdf,text/plain" onchange="aiDocLoad(this, 'ai-business', 20000)"></label></div></div>
 
     <div class="ai-sec"><div class="ai-t">Como responder</div>
       <textarea class="field-input" id="ai-tone" rows="3" placeholder="Ex.: Simpática e direta, mensagens curtas, no máximo 2 emojis, trata por você.">${escapeHtml(a.tone)}</textarea></div>
@@ -22568,10 +22684,10 @@ function openAiAgent(login, actDirect) {
     </div>
 
     <div class="ai-sec"><div class="ai-t">Conversas de exemplo</div>
-      <div class="ai-h">Cole ou suba conversas reais do seu atendimento (por exemplo, a exportação de uma conversa do WhatsApp). A IA aprende o jeito de conduzir, o tom e o tamanho das mensagens. Apague nomes e telefones antes. Aceita arquivo .txt, .md, .csv ou .docx, até cerca de 10.000 caracteres.</div>
+      <div class="ai-h">Cole ou suba conversas reais do seu atendimento (por exemplo, a exportação de uma conversa do WhatsApp). A IA aprende o jeito de conduzir, o tom e o tamanho das mensagens. Apague nomes e telefones antes. Aceita arquivo PDF, .txt, .md, .csv ou .docx, até cerca de 10.000 caracteres.</div>
       <textarea class="field-input" id="ai-examples" rows="7" maxlength="10000" oninput="aiExamplesCount()" placeholder="Ex.:&#10;Lead: Oi, vi o anúncio, como funciona?&#10;Atendente: Oi! Me conta, hoje você atende pelo WhatsApp sozinho ou com equipe?&#10;Lead: Tenho 2 atendentes.&#10;...">${escapeHtml(a.examples || '')}</textarea>
       <div class="ai-row" style="margin-top:8px;align-items:center;">
-        <label style="flex:2;min-width:220px;">Subir arquivo<input type="file" class="field-input" accept=".txt,.md,.csv,.docx,text/plain" onchange="aiExamplesLoad(this)"></label>
+        <label style="flex:2;min-width:220px;">Subir arquivo<input type="file" class="field-input" accept=".pdf,.txt,.md,.csv,.docx,application/pdf,text/plain" onchange="aiDocLoad(this, 'ai-examples', 10000)"></label>
         <span id="ai-examples-count" class="integ-muted" style="flex:1;min-width:140px;text-align:right;"></span>
       </div>
     </div>
@@ -24093,21 +24209,22 @@ async function aiDocxText(file) {
   }
   throw new Error('texto não encontrado');
 }
-async function aiExamplesLoad(input) {
+async function aiDocLoad(input, fieldId, max) {
   const file = input.files && input.files[0];
   input.value = '';
   if (!file) return;
   try {
-    const text = /\.docx$/i.test(file.name) ? await aiDocxText(file) : await file.text();
-    if (!text.trim()) throw new Error('arquivo sem texto');
-    const t = document.getElementById('ai-examples');
+    const text = /\.docx$/i.test(file.name) ? await aiDocxText(file) : /\.pdf$/i.test(file.name) ? await fileToText(file) : await file.text();
+    if (!text.trim()) throw new Error(/\.pdf$/i.test(file.name) ? 'PDF sem texto, talvez seja só imagem' : 'arquivo sem texto');
+    const t = document.getElementById(fieldId);
     const joined = (t.value.trim() ? t.value.trim() + '\n\n' : '') + text.trim();
-    t.value = joined.slice(0, 10000);
+    t.value = joined.slice(0, max);
     aiExamplesCount();
-    showToast(joined.length > 10000 ? 'Arquivo carregado, mas só os primeiros 10.000 caracteres cabem.' : 'Arquivo carregado.', joined.length > 10000 ? 'warning' : 'success', 6000);
+    const cut = joined.length > max;
+    showToast(cut ? `Documento carregado, mas só cabem ${max.toLocaleString('pt-BR')} caracteres. Confira o final do texto.` : 'Documento carregado. Confira o texto e clique em Salvar.', cut ? 'warning' : 'success', 7000);
   } catch (e) { showToast('Não consegui ler o arquivo (' + e.message + '). Abra o documento, copie o texto e cole no campo.', 'warning', 8000); }
 }
-window.aiMediaUpload = aiMediaUpload; window.aiMediaRemove = aiMediaRemove; window.aiExamplesLoad = aiExamplesLoad; window.aiExamplesCount = aiExamplesCount;
+window.aiMediaUpload = aiMediaUpload; window.aiMediaRemove = aiMediaRemove; window.aiDocLoad = aiDocLoad; window.aiExamplesCount = aiExamplesCount;
 
 // Google Agenda do cliente: estado da conexão e botões Conectar / Desconectar.
 let _aiGcal = { connected: false, email: '', configured: true, loaded: false };
