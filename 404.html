@@ -28136,9 +28136,10 @@ function tempToggleStage(id, on) {
 function tempStagesAll(on, list) { _tempRep.hide = on ? [] : list.split(','); _tempRep.pickOpen = true; renderTempReport(); }
 function setAnTab(t) { _anTab = t; renderAnaliseView(); }
 function anTabsHtml(act) {
-  if (!act || !leadSummaryOn(act)) { _anTab = 'tempo'; return ''; }
+  const temp = !!(act && leadSummaryOn(act));
+  if (_anTab === 'temp' && !temp) _anTab = 'tempo';
   const b = (k, l) => `<button class="pl-tab ${_anTab === k ? 'active' : ''}" onclick="setAnTab('${k}')">${l}</button>`;
-  return `<div class="pl-bar" style="margin:0 0 14px;display:flex;gap:8px;flex-wrap:wrap;">${b('tempo', uiIco('clock', 14) + ' Tempo de resposta')}${b('temp', uiIco('sparkles', 14) + ' Temperatura dos leads (IA)')}</div>`;
+  return `<div class="pl-bar" style="margin:0 0 14px;display:flex;gap:8px;flex-wrap:wrap;">${b('tempo', uiIco('clock', 14) + ' Tempo de resposta')}${b('envios', uiIco('send', 14) + ' Envios e ligações')}${temp ? b('temp', uiIco('sparkles', 14) + ' Temperatura dos leads (IA)') : ''}</div>`;
 }
 function loadTempReport(act, force) {
   act = normalizeActValue(act);
@@ -28343,6 +28344,113 @@ function exportTempReport() {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
+// ----- Atendimento → Envios e ligações: mensagens que a equipe mandou à mão (sem automação, campanha, cadência ou IA) e ligações pelo CRM -----
+const _env = { from: '', to: '', line: 'all', data: null, running: 0 };
+async function computeSends(act, fromDay, toDay, line, onProgress) {
+  act = normalizeActValue(act);
+  const fromMs = new Date(fromDay + 'T00:00:00').getTime(), toMs = new Date(toDay + 'T23:59:59.999').getTime();
+  const fromIso = new Date(fromMs).toISOString();
+  const chats = (await window._fb.listInboxChatsSince(act, fromIso, 1000)).filter(c => !c.isGroup && !/@g\.us/.test(String(c.jid || c.id))
+    && (line === 'all' || (c.line || waLineOfKey(c.id)) === line));
+  const team = {}; actTeam(act).forEach(t => { team[t.login] = t.name; });
+  const people = {}, days = {};
+  const person = k => people[k] = people[k] || { name: k, total: 0, pro: 0, resp: 0, chats: new Set(), calls: 0 };
+  const day = d => days[d] = days[d] || { total: 0, pro: 0, resp: 0, calls: 0 };
+  let done = 0;
+  const queue = [...chats];
+  const work = async () => {
+    while (queue.length) {
+      const c = queue.shift();
+      let msgs = [];
+      try { msgs = await window._fb.listInboxMessagesSince(act, c.id, fromIso, 600); } catch (e) {}
+      msgs.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+      let prev = null;
+      for (const m of msgs) {
+        if (m.type === 'reaction') continue;
+        const at = Date.parse(m.at);
+        if (m.fromMe && !m.source && at <= toMs) {
+          const who = m.sentBy ? (team[m.sentBy] || m.sentBy) : 'Pelo celular · ' + waLineLabel(act, c.line || waLineOfKey(c.id));
+          const p = person(who), d = day(new Date(at - 3 * 3600000).toISOString().slice(0, 10));
+          const reply = !!(prev && !prev.fromMe);
+          p.total++; d.total++; p.chats.add(c.id);
+          if (reply) { p.resp++; d.resp++; } else { p.pro++; d.pro++; }
+        }
+        prev = m;
+      }
+      done++;
+      if (onProgress) onProgress(done, chats.length);
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, work));
+  // Ligações: contador do CRM por login e dia (rotina_log), horário de Brasília.
+  const months = [];
+  for (let d = new Date(fromDay + 'T12:00:00'); d <= new Date(toDay + 'T12:00:00'); d.setMonth(d.getMonth() + 1, 1)) months.push(toLocalDateInput(d).slice(0, 7));
+  let callsOk = true;
+  try {
+    const r = await window._fb.adminApi('/rotinas/calls', { act, months: [...new Set(months)].slice(0, 8) });
+    (r.logs || []).forEach(l => Object.keys(l).forEach(k => {
+      const m = /^n(\d\d)$/.exec(k);
+      if (!m) return;
+      const date = l.month + '-' + m[1];
+      if (date < fromDay || date > toDay || !(Number(l[k]) > 0)) return;
+      person(team[l.login] || l.login).calls += Number(l[k]);
+      day(date).calls += Number(l[k]);
+    }));
+  } catch (e) { callsOk = false; }
+  return { act, from: fromDay, to: toDay, line, callsOk, people: Object.values(people).map(p => ({ ...p, chats: p.chats.size })).sort((a, b) => (b.total + b.calls) - (a.total + a.calls)), days };
+}
+function envFiltersHtml(act) {
+  if (!_env.from) { _env.from = _an.from; _env.to = _an.to; }
+  return `<div class="an-filters">
+    <label>De<input type="date" class="field-input" id="env-from" value="${_env.from}"></label>
+    <label>Até<input type="date" class="field-input" id="env-to" value="${_env.to}"></label>
+    ${act && waLines(act).length > 1 ? `<label>Qual WhatsApp<select class="field-input" id="env-line"><option value="all">Todos os WhatsApps</option>${waLines(act).map(l => `<option value="${escapeHtml(l.id)}" ${_env.line === l.id ? 'selected' : ''}>${escapeHtml(l.label)}</option>`).join('')}</select></label>` : ''}
+    <button class="btn-add-lead" style="height:40px;padding:0 18px;align-self:flex-end;" onclick="runSends()" ${act ? '' : 'disabled'}>Analisar</button>
+  </div>
+  <div id="an-result">${act ? '<div class="integ-empty">Escolha o período e clique em Analisar.</div>' : '<div class="integ-empty">Escolha o cliente no topo do menu.</div>'}</div>`;
+}
+async function runSends() {
+  const act = flowAct();
+  if (!act) return showToast('Escolha o cliente no topo do menu.', 'warning');
+  _env.from = document.getElementById('env-from').value;
+  _env.to = document.getElementById('env-to').value;
+  _env.line = (document.getElementById('env-line') || {}).value || 'all';
+  if (!_env.from || !_env.to || _env.from > _env.to) return showToast('Confira o período.', 'warning');
+  const run = ++_env.running;
+  const out = document.getElementById('an-result');
+  out.innerHTML = '<div class="integ-muted">Lendo as conversas...</div>';
+  try {
+    const data = await computeSends(act, _env.from, _env.to, _env.line, (d, t) => { if (run === _env.running && out) out.innerHTML = `<div class="integ-muted">Lendo as conversas... ${d} de ${t}</div>`; });
+    if (run !== _env.running) return;
+    _env.data = data;
+    renderSends(data);
+  } catch (e) { out.innerHTML = `<div class="integ-error">Erro: ${escapeHtml(e.message)}</div>`; }
+}
+function renderSends(d) {
+  const out = document.getElementById('an-result');
+  if (!out) return;
+  const n = v => Number(v || 0).toLocaleString('pt-BR');
+  const sum = k => d.people.reduce((t, p) => t + p[k], 0);
+  const th = 'text-align:right;padding:8px 10px;font-weight:600;color:var(--muted);font-size:12px;';
+  const td = 'text-align:right;padding:8px 10px;';
+  const table = (head, rows) => `<div style="overflow:auto;border:1px solid var(--border);border-radius:10px;margin-top:12px;"><table style="width:100%;border-collapse:collapse;font-size:13px;color:var(--text);">
+    <thead><tr>${head.map((h, i) => `<th style="${th}${i ? '' : 'text-align:left;'}">${h}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r => `<tr style="border-top:1px solid var(--border);">${r.map((c, i) => `<td style="${td}${i ? '' : 'text-align:left;'}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const dayKeys = Object.keys(d.days).sort().reverse();
+  out.innerHTML = `<div class="an-kpis">
+      ${anKpi('Mensagens enviadas à mão', n(sum('total')), 'sem automação, campanha, cadência ou IA')}
+      ${anKpi('Proativas (follow-up)', n(sum('pro')), 'o contato não tinha escrito antes')}
+      ${anKpi('Respostas', n(sum('resp')), 'depois de uma mensagem do contato')}
+      ${anKpi('Conversas com envio', n(sum('chats')), 'conversas diferentes')}
+      ${anKpi('Ligações', d.callsOk ? n(sum('calls')) : '—', 'feitas pelo botão Ligar do CRM')}
+    </div>
+    ${d.people.length ? table(['Quem enviou', 'Mensagens', 'Proativas', 'Respostas', 'Conversas', 'Ligações'], d.people.map(p => [escapeHtml(p.name), n(p.total), n(p.pro), n(p.resp), n(p.chats), n(p.calls)]))
+      : '<div class="integ-empty" style="margin-top:12px;">Nenhuma mensagem manual nem ligação neste período.</div>'}
+    ${dayKeys.length ? `<div style="font-size:13px;font-weight:600;color:var(--text);margin-top:18px;">Por dia</div>` + table(['Dia', 'Mensagens', 'Proativas', 'Respostas', 'Ligações'], dayKeys.map(k => { const x = d.days[k]; return [new Date(k + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }), n(x.total), n(x.pro), n(x.resp), n(x.calls)]; })) : ''}
+    <div class="integ-muted" style="font-size:12px;margin-top:12px;line-height:1.55;">Conta mensagens de conversas individuais (grupos ficam de fora) mandadas por alguém da equipe, pelo CRM ou pelo celular. <b>Proativa</b> é a mensagem mandada sem o contato ter escrito antes, como um follow-up; a primeira mensagem do período conta como proativa. Quem mandou pelo celular aparece como "Pelo celular" com o número usado. As ligações contam só as feitas pelo botão Ligar do CRM (chamada pelo CRM ou abrindo o WhatsApp para ligar); ligações feitas direto no celular não aparecem.</div>`;
+}
+Object.assign(window, { runSends });
+
 function renderAnaliseView() {
   const box = document.getElementById('analise-body');
   if (!box) return;
@@ -28359,7 +28467,7 @@ function renderAnaliseView() {
       </div>
     </div>
     ${anTabsHtml(act)}
-    ${_anTab === 'temp' ? '<div id="an-result"></div>' : `<div class="an-filters">
+    ${_anTab === 'temp' ? '<div id="an-result"></div>' : _anTab === 'envios' ? envFiltersHtml(act) : `<div class="an-filters">
       <label>De<input type="date" class="field-input" id="an-from" value="${_an.from}"></label>
       <label>Até<input type="date" class="field-input" id="an-to" value="${_an.to}"></label>
       <label class="integ-toggle" style="align-self:flex-end;margin-bottom:10px;"><input type="checkbox" id="an-biz" ${_an.biz ? 'checked' : ''} onchange="document.getElementById('an-biz-box').style.display=this.checked?'flex':'none'"> Contar só o horário de expediente</label>
@@ -28373,6 +28481,7 @@ function renderAnaliseView() {
     </div>
     <div id="an-result">${act ? '<div class="integ-empty">Escolha o período e clique em Analisar.</div>' : '<div class="integ-empty">Escolha o cliente no topo do menu.</div>'}</div>`}`;
   if (_anTab === 'temp' && act) { loadTempReport(act); renderTempReport(); return; }
+  if (_anTab === 'envios') { if (act && _env.data && _env.data.act === normalizeActValue(act)) renderSends(_env.data); return; }
   if (act && _an.data && _an.data.act === normalizeActValue(act)) renderAnaliseResult(_an.data);
 }
 
