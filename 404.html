@@ -28438,16 +28438,26 @@ function renderSends(d) {
     <tbody>${rows.map(r => `<tr style="border-top:1px solid var(--border);">${r.map((c, i) => `<td style="${td}${i ? '' : 'text-align:left;'}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   const dayKeys = Object.keys(d.days).sort().reverse();
   out.innerHTML = `<div class="an-kpis">
-      ${anKpi('Mensagens enviadas à mão', n(sum('total')), 'sem automação, campanha, cadência ou IA')}
-      ${anKpi('Proativas (follow-up)', n(sum('pro')), 'o contato não tinha escrito antes')}
-      ${anKpi('Respostas', n(sum('resp')), 'depois de uma mensagem do contato')}
-      ${anKpi('Conversas com envio', n(sum('chats')), 'conversas diferentes')}
+      ${anKpi('Mensagens enviadas à mão', n(sum('total')), 'tudo que a equipe mandou (proativas + respostas)')}
+      ${anKpi('Proativas', n(sum('pro')), 'início de conversa e follow-up')}
+      ${anKpi('Respostas', n(sum('resp')), 'mandadas depois de o contato escrever')}
+      ${anKpi('Conversas com envio', n(sum('chats')), 'contatos diferentes que receberam mensagem')}
       ${anKpi('Ligações', d.callsOk ? n(sum('calls')) : '—', 'feitas pelo botão Ligar do CRM')}
     </div>
     ${d.people.length ? table(['Quem enviou', 'Mensagens', 'Proativas', 'Respostas', 'Conversas', 'Ligações'], d.people.map(p => [escapeHtml(p.name), n(p.total), n(p.pro), n(p.resp), n(p.chats), n(p.calls)]))
       : '<div class="integ-empty" style="margin-top:12px;">Nenhuma mensagem manual nem ligação neste período.</div>'}
     ${dayKeys.length ? `<div style="font-size:13px;font-weight:600;color:var(--text);margin-top:18px;">Por dia</div>` + table(['Dia', 'Mensagens', 'Proativas', 'Respostas', 'Ligações'], dayKeys.map(k => { const x = d.days[k]; return [new Date(k + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }), n(x.total), n(x.pro), n(x.resp), n(x.calls)]; })) : ''}
-    <div class="integ-muted" style="font-size:12px;margin-top:12px;line-height:1.55;">Conta mensagens de conversas individuais (grupos ficam de fora) mandadas por alguém da equipe, pelo CRM ou pelo celular. <b>Proativa</b> é a mensagem mandada sem o contato ter escrito antes, como um follow-up; a primeira mensagem do período conta como proativa. Quem mandou pelo celular aparece como "Pelo celular" com o número usado. As ligações contam só as feitas pelo botão Ligar do CRM (chamada pelo CRM ou abrindo o WhatsApp para ligar); ligações feitas direto no celular não aparecem.</div>`;
+    <div style="margin-top:18px;border:1px solid var(--border);border-radius:10px;padding:14px 16px;font-size:13px;line-height:1.6;color:var(--text);">
+      <div style="font-weight:600;margin-bottom:6px;">Como ler estes números</div>
+      <p style="margin:0 0 6px;"><b>Mensagens enviadas à mão:</b> todas as mensagens que alguém da equipe mandou, pelo CRM ou pelo celular, inclusive as respostas no meio da conversa. Não entram as mensagens que os contatos mandaram, nem as automáticas (automação, campanha, cadência, disparo e IA), nem mensagens em grupos.</p>
+      <p style="margin:0 0 6px;">Esse total é a soma de duas partes:</p>
+      <p style="margin:0 0 6px;padding-left:12px;">• <b>Proativas:</b> mensagens mandadas sem o contato ter escrito antes. Entram aqui os inícios de conversa e os follow-ups (quando o contato sumiu e a equipe chamou de novo).<br>• <b>Respostas:</b> mensagens mandadas depois de o contato escrever.</p>
+      <p style="margin:0 0 6px;"><b>Exemplo:</b> o vendedor manda "Oi, tudo bem?", o lead responde, e o vendedor manda mais duas mensagens. Isso conta <b>3 mensagens</b>: 1 proativa e 2 respostas.</p>
+      <p style="margin:0 0 6px;"><b>Conversas com envio:</b> quantos contatos diferentes receberam pelo menos uma mensagem à mão. Mandar 5 mensagens para a mesma pessoa conta 1 conversa.</p>
+      <p style="margin:0 0 6px;"><b>Ligações:</b> só as feitas pelo botão <b>Ligar</b> do CRM (chamada pelo CRM ou abrindo o WhatsApp para ligar). Ligação feita direto no celular não fica registrada e não aparece.</p>
+      <p style="margin:0 0 6px;"><b>Quem enviou:</b> o nome de quem mandou pelo CRM. Quando a mensagem sai pelo celular, o WhatsApp não diz quem foi, então aparece "Pelo celular" com o número usado.</p>
+      <p style="margin:0;color:var(--muted);">A primeira mensagem de cada conversa dentro do período conta como proativa, mesmo que responda algo de antes da data escolhida.</p>
+    </div>`;
 }
 Object.assign(window, { runSends });
 
