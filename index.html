@@ -2259,9 +2259,8 @@ html.ui-vidro .ntc-box { background: var(--ui-glass); -webkit-backdrop-filter: b
 .huv-search { display: flex; align-items: center; gap: 8px; width: 280px; background: var(--surface); border: 1px solid var(--border2); border-radius: 11px; padding: 9px 12px; }
 .huv-search input { border: none; outline: none; background: transparent; font-size: 13.5px; color: var(--text); flex: 1; }
 html.is-partner [onclick*="openConfig()"] { display: none !important; }
-/* Parceiro: no painel de logins não cria, apaga, renomeia nem muda nome/conta de anúncios do cliente. */
-html.is-partner #admin-logins-list [onclick^="toggleRenameLogin"], html.is-partner #admin-logins-list [onclick^="toggleSubLoginForm"],
-html.is-partner #admin-logins-list [onclick^="deleteSubLogin"], html.is-partner #admin-logins-list [onclick^="removeExtraClient"],
+/* Parceiro: no painel de logins cria e exclui as subcontas e muda o limite; não cria, apaga nem renomeia o cliente, nem muda nome/conta de anúncios. */
+html.is-partner #admin-logins-list [onclick^="toggleRenameLogin"], html.is-partner #admin-logins-list [onclick^="removeExtraClient"],
 html.is-partner #admin-logins-list [onclick^="viewAsLogin"], html.is-partner #admin-logins-list [onclick^="limparCrmCliente"],
 html.is-partner #admin-logins-list .admin-login-card > div:has(> [onclick^="saveClientInfo"]) { display: none !important; }
 .huv-star { background: none; border: none; cursor: pointer; font-size: 15px; color: var(--muted); padding: 0; }
@@ -8942,12 +8941,15 @@ function subLoginsHtml(parentLogin, team) {
   // Equipe: o login principal do cliente cria até o limite que o admin define (teste grátis: nenhum).
   const ti = team ? (_teamInfo || { used: subs.length, limit: 0, trial: false, loading: true }) : null;
   const lim = team ? ti.limit : (TEAM_LIMITS[parentLogin] ?? 3);
-  const canCreate = !team || (!ti.loading && !ti.trial && subs.length < lim);
   const trialAdm = !team && TEAM_LIMITS[parentLogin + '|trial'];
+  // Parceiro: cria subcontas até o limite (ele mesmo pode mudar o limite logo abaixo); no teste grátis, não cria.
+  const partnerFull = !team && isPartnerUser() && (trialAdm || subs.length >= lim);
+  const canCreate = team ? (!ti.loading && !ti.trial && subs.length < lim) : !partnerFull;
   return `<div class="sub-head"><div class="sub-head-t">Logins extras <small>${team && ti.loading ? subs.length + ' criado' + (subs.length === 1 ? '' : 's') : subs.length + ' de ' + lim}${trialAdm ? ' · teste grátis: não cria logins' : ''}</small></div>
       ${canCreate ? `<button class="integ-btn" onclick="toggleSubLoginForm('${pj}', this)">+ Novo login</button>` : ''}</div>
     ${team ? '' : `<div class="sub-limit-row" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 10px;font-size:12.5px;color:var(--muted);">Quantos logins extras este cliente pode ter: <input type="number" min="0" max="1000" class="field-input sub-limit" value="${lim}" style="width:90px;"> <button class="integ-btn" onclick="saveTeamLimit('${pj}', this)">Salvar limite</button><span class="sub-msg"></span></div>`}
     ${team && !ti.loading && ti.trial ? '<div class="sub-empty">Criar logins para a equipe fica disponível depois do período de teste.</div>' : team && !ti.loading && !canCreate ? `<div class="sub-empty">Você chegou ao limite de ${lim} login${lim === 1 ? '' : 's'} da equipe. Fale com a gente para liberar mais.</div>` : ''}
+    ${partnerFull ? `<div class="sub-empty">${trialAdm ? 'Cliente em teste grátis: não cria logins extras.' : `Chegou ao limite de ${lim} login${lim === 1 ? '' : 's'} extra${lim === 1 ? '' : 's'}. Aumente o limite acima para criar mais.`}</div>` : ''}
     ${!canCreate ? '' : `<div class="sub-new" style="display:none;">
       <div class="sub-new-t">${team ? 'Novo login para a sua equipe' : 'Novo login para a equipe deste cliente'}</div>
       <div class="sub-grid">
@@ -9043,8 +9045,10 @@ async function saveTeamLimit(parentLogin, btn) {
   if (!Number.isFinite(n) || n < 0 || n > 1000) { msg.style.color = 'var(--red)'; msg.textContent = 'Use um número de 0 a 1000.'; return; }
   btn.disabled = true;
   try {
-    await window._fb.setTeamLimit(parentLogin, n);
+    if (isPartnerUser()) await window._fb.teamCall('/team/set-limit', { parent: parentLogin, limit: n });
+    else await window._fb.setTeamLimit(parentLogin, n);
     TEAM_LIMITS[parentLogin] = n;
+    if (isPartnerUser()) auditLog((CREDENTIALS[parentLogin] || {}).act, 'logins', `Mudou o limite de logins extras de ${parentLogin} para ${n}`);
     showToast('Limite salvo: ' + n + ' login' + (n === 1 ? '' : 's') + ' de equipe.', 'success');
     refreshSubBox(parentLogin);
   } catch (e) { btn.disabled = false; msg.style.color = 'var(--red)'; msg.textContent = 'Erro: ' + e.message; }
@@ -9065,11 +9069,12 @@ async function createSubLogin(parentLogin, btn) {
   if (pass.length < 6) return subMsg(btn, 'A senha precisa ter pelo menos 6 caracteres.', false);
   if (!views.length) return subMsg(btn, 'Marque pelo menos uma área.', false);
   if (CREDENTIALS[login] || SUB_LOGINS.some(x => x.login === login)) return subMsg(btn, 'Esse login já existe.', false);
-  // Login principal do cliente: o servidor cria, conferindo o limite e o período de teste.
-  if (!isAdmin) {
+  // Login principal do cliente e parceiro: o servidor cria, conferindo a carteira, o limite e o período de teste.
+  if (!isAdmin || isPartnerUser()) {
     btn.disabled = true; subMsg(btn, 'Criando...', true);
     try {
-      const r = await window._fb.teamCall('/team/create', { login, name, password: pass, views });
+      const r = await window._fb.teamCall('/team/create', { login, name, password: pass, views, ...(isPartnerUser() ? { parent: parentLogin } : {}) });
+      if (isPartnerUser()) auditLog(r.act, 'logins', `Criou o login extra "${r.login}" (${name}) para ${parentLogin}`);
       SUB_LOGINS.push({ login: r.login, name, act: r.act, parentLogin, perms: r.perms });
       _subVault[r.login] = pass;
       _teamInfo = { used: r.used, limit: r.limit, trial: false };
@@ -9182,7 +9187,10 @@ async function deleteSubLogin(login, btn) {
   if (!await showConfirm(`O login "${login}" deixa de entrar no CRM. Os leads e dados do cliente não são apagados.`, 'Excluir login', 'Excluir', true)) return;
   const parent = (SUB_LOGINS.find(x => x.login === login) || {}).parentLogin;
   try {
-    if (isAdmin) await window._fb.deleteExtraClient(login);
+    if (isPartnerUser()) {
+      await window._fb.teamCall('/team/delete', { login });
+      auditLog((SUB_LOGINS.find(x => x.login === login) || {}).act, 'logins', `Excluiu o login extra "${login}" de ${parent || 'um cliente'}`);
+    } else if (isAdmin) await window._fb.deleteExtraClient(login);
     else { await window._fb.teamCall('/team/delete', { login }); if (_teamInfo) _teamInfo.used = Math.max(0, (_teamInfo.used || 1) - 1); }
     SUB_LOGINS = SUB_LOGINS.filter(x => x.login !== login);
     delete _subVault[login];
