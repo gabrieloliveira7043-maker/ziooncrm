@@ -16449,6 +16449,9 @@ function renderFlowInspector() {
       <div class="integ-muted" style="margin-bottom:10px;">Se o lead responder dentro desse tempo, o fluxo segue na hora pelo <b style="color:#1FA855;">Sim</b>. Se o tempo acabar sem resposta, segue pelo <b style="color:#D5563F;">Não</b>. Com 0, confere na hora.</div>`;
     html += `<div class="integ-muted">Confere se o lead mandou alguma mensagem no WhatsApp desde que entrou neste fluxo. Ligue a saída <b style="color:#1FA855;">Sim</b> e a saída <b style="color:#D5563F;">Não</b> aos próximos blocos.</div>
       ${_flow.stopOnReply !== false ? '<div class="integ-muted" style="margin-top:8px;color:var(--amber);">Atenção: com "Parar quando o lead responder" ligado, o fluxo para antes de chegar aqui quando ele responde. Desligue essa regra à esquerda para usar o caminho "Sim".</div>' : ''}`;
+  } else if (n.type === 'message' && flowOnlyCloud()) {
+    // Só números da API oficial: a Meta só aceita modelo aprovado, então o texto livre some e fica só a escolha do modelo.
+    html += `<div id="flow-cloud-box"></div>`;
   } else if (n.type === 'message') {
     const kind = d.kind || 'text';
     html += `<label class="auto-label">Tipo</label><div class="flow-kinds">${Object.entries(FLOW_MEDIA).map(([k, l]) => `<button class="${kind === k ? 'active' : ''}" onclick="setFlowData('kind', '${k}'); ${k === 'text' ? "setFlowData('media', null);" : ''} renderFlowInspector()">${l}</button>`).join('')}</div>`;
@@ -16475,6 +16478,10 @@ function renderFlowInspector() {
 
 // ----- API oficial nas automações: cada bloco de mensagem pode ter o seu modelo aprovado -----
 // Fora da janela de 24 h, o número oficial envia este modelo (e não o modelo padrão da linha).
+function flowOnlyCloud() {
+  const ls = (_flow && Array.isArray(_flow.lines)) ? _flow.lines : [];
+  return ls.length > 0 && ls.every(l => waIsCloud(l));
+}
 function flowCloudLine() {
   return ((_flow && Array.isArray(_flow.lines)) ? _flow.lines : []).find(l => waIsCloud(l)) || '';
 }
@@ -16492,7 +16499,7 @@ async function renderFlowCloudBox(n) {
   const sel = cur ? list.find(t => t.name === cur.name && t.language === cur.language) : null;
   box.innerHTML = `<div class="wa-line-picker">
     <div class="wa-line-picker-title">Modelo aprovado · API oficial</div>
-    <div class="wa-line-picker-hint" style="margin-bottom:6px;">Pelo número da API oficial, fora da janela de 24 h só sai modelo aprovado pela Meta. Escolha o modelo desta mensagem. Os números por QR Code continuam enviando o texto acima.</div>
+    <div class="wa-line-picker-hint" style="margin-bottom:6px;">${flowOnlyCloud() ? 'Pelo número da API oficial só sai modelo aprovado pela Meta. Escolha o modelo desta mensagem.' : 'Pelo número da API oficial, fora da janela de 24 h só sai modelo aprovado pela Meta. Escolha o modelo desta mensagem. Os números por QR Code continuam enviando o texto acima.'}</div>
     <select class="field-input" id="flow-cloud-tpl" onchange="onFlowCloudTpl()">
       <option value="">Usar o modelo padrão do número</option>
       ${list.map(t => `<option value="${escapeHtml(t.name + '|' + t.language)}" ${sel === t ? 'selected' : ''}>${escapeHtml(t.name)}${t.headerType ? ' · ' + escapeHtml((CLOUD_HEADER_TYPES[t.headerType] || {}).label || '') : ''}</option>`).join('')}
