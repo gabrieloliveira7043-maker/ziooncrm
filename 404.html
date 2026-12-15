@@ -20998,7 +20998,7 @@ function openNewChat(prefill) {
   document.getElementById('chat-wrap').classList.add('open');
   document.getElementById('chat-main').innerHTML = `
     <div class="chat-head"><button class="chat-pill chat-back" onclick="closeChat(true)">←</button><div style="font-size:15px;font-weight:600;color:var(--text);">Nova conversa</div></div>
-    <div style="padding:20px;max-width:420px;">
+    <div style="flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;"><div style="padding:20px 20px 40px;max-width:420px;">
       ${chatLines(_chatAct).length > 1 ? `<label class="field-label">Enviar pelo WhatsApp</label><select id="chat-new-line" class="field-input" style="margin-bottom:10px;" onchange="newChatLineChange()">${chatLines(_chatAct).map(l => `<option value="${escapeHtml(l.id)}" ${((prefill && prefill.line) || _chatLineFilter) === l.id ? 'selected' : ''}>${escapeHtml(l.label)}</option>`).join('')}</select>` : ''}
       <label class="field-label">Número com DDD</label>
       <input id="chat-new-phone" class="field-input" placeholder="(61) 99999-9999" style="margin-bottom:10px;">
@@ -21008,7 +21008,7 @@ function openNewChat(prefill) {
       <label class="integ-toggle" style="display:flex;margin-bottom:12px;"><input type="checkbox" id="chat-new-save" checked> Salvar como contato no CRM</label>
       <button class="btn-save" id="chat-new-btn" style="width:auto;padding:10px 18px;" onclick="sendNewChat()">Enviar</button>
       <div id="chat-new-fb" style="font-size:12px;margin-top:8px;"></div>
-    </div>`;
+    </div></div>`;
   if (prefill) {
     document.getElementById('chat-new-phone').value = prefill.phone || '';
     document.getElementById('chat-new-name').value = prefill.name || '';
