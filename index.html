@@ -20999,13 +20999,12 @@ function openNewChat(prefill) {
   document.getElementById('chat-main').innerHTML = `
     <div class="chat-head"><button class="chat-pill chat-back" onclick="closeChat(true)">←</button><div style="font-size:15px;font-weight:600;color:var(--text);">Nova conversa</div></div>
     <div style="padding:20px;max-width:420px;">
-      ${chatLines(_chatAct).length > 1 ? `<label class="field-label">Enviar pelo WhatsApp</label><select id="chat-new-line" class="field-input" style="margin-bottom:10px;">${chatLines(_chatAct).map(l => `<option value="${escapeHtml(l.id)}" ${((prefill && prefill.line) || _chatLineFilter) === l.id ? 'selected' : ''}>${escapeHtml(l.label)}</option>`).join('')}</select>` : ''}
+      ${chatLines(_chatAct).length > 1 ? `<label class="field-label">Enviar pelo WhatsApp</label><select id="chat-new-line" class="field-input" style="margin-bottom:10px;" onchange="newChatLineChange()">${chatLines(_chatAct).map(l => `<option value="${escapeHtml(l.id)}" ${((prefill && prefill.line) || _chatLineFilter) === l.id ? 'selected' : ''}>${escapeHtml(l.label)}</option>`).join('')}</select>` : ''}
       <label class="field-label">Número com DDD</label>
       <input id="chat-new-phone" class="field-input" placeholder="(61) 99999-9999" style="margin-bottom:10px;">
       <label class="field-label">Nome (opcional)</label>
-      <input id="chat-new-name" class="field-input" style="margin-bottom:10px;">
-      <label class="field-label">Mensagem</label>
-      <textarea id="chat-new-text" class="field-input" rows="4" style="resize:vertical;width:100%;box-sizing:border-box;margin-bottom:10px;"></textarea>
+      <input id="chat-new-name" class="field-input" style="margin-bottom:10px;" oninput="if(_newChatTpl)renderNewChatTplParams()">
+      <div id="chat-new-msg"></div>
       <label class="integ-toggle" style="display:flex;margin-bottom:12px;"><input type="checkbox" id="chat-new-save" checked> Salvar como contato no CRM</label>
       <button class="btn-save" id="chat-new-btn" style="width:auto;padding:10px 18px;" onclick="sendNewChat()">Enviar</button>
       <div id="chat-new-fb" style="font-size:12px;margin-top:8px;"></div>
@@ -21013,8 +21012,8 @@ function openNewChat(prefill) {
   if (prefill) {
     document.getElementById('chat-new-phone').value = prefill.phone || '';
     document.getElementById('chat-new-name').value = prefill.name || '';
-    setTimeout(() => { const t = document.getElementById('chat-new-text'); if (t) t.focus(); }, 50);
   }
+  newChatLineChange().then(() => { if (prefill) { const t = document.getElementById('chat-new-text'); if (t) t.focus(); } });
   renderChatList();
 }
 
@@ -21142,18 +21141,61 @@ async function deleteContactsBase() {
 }
 window.deleteContactsBase = deleteContactsBase;
 
+// Nova conversa pela API oficial: a Meta só aceita modelo aprovado para começar conversa, então o campo de texto vira a escolha do modelo.
+let _newChatTpl = null;
+function newChatLine() {
+  const sel = document.getElementById('chat-new-line');
+  return sel ? sel.value : ((chatLines(_chatAct)[0] || {}).id || waDefaultLine(_chatAct));
+}
+async function newChatLineChange() {
+  const box = document.getElementById('chat-new-msg');
+  if (!box) return;
+  const line = newChatLine();
+  if (!waIsCloud(line)) {
+    _newChatTpl = null;
+    box.innerHTML = '<label class="field-label">Mensagem</label><textarea id="chat-new-text" class="field-input" rows="4" style="resize:vertical;width:100%;box-sizing:border-box;margin-bottom:10px;"></textarea>';
+    return;
+  }
+  box.innerHTML = '<label class="field-label">Modelo aprovado</label><div class="integ-muted" style="font-size:12.5px;margin-bottom:10px;">Buscando os modelos aprovados deste número...</div>';
+  let list = [];
+  try { list = (await cloudTemplatesFor(_chatAct, line)).filter(t => t.status === 'APPROVED'); }
+  catch (e) { if (newChatLine() === line) box.innerHTML = `<label class="field-label">Modelo aprovado</label><div class="integ-error" style="margin-bottom:10px;">${escapeHtml(e.message)}</div>`; return; }
+  if (newChatLine() !== line) return;
+  _newChatTpl = { line, list };
+  box.innerHTML = list.length ? `<label class="field-label">Modelo aprovado</label>
+    <div class="integ-muted" style="font-size:12px;margin-bottom:6px;">Pela API oficial, a conversa só pode começar com um modelo aprovado pela Meta.</div>
+    <select class="field-input" id="chat-new-tpl" style="margin-bottom:8px;" onchange="renderNewChatTplParams()">${list.map(t => `<option value="${escapeHtml(t.name + '|' + t.language)}">${escapeHtml(t.name)} (${escapeHtml(t.language)})</option>`).join('')}</select>
+    <div id="chat-new-tpl-params" style="margin-bottom:10px;"></div>`
+    : `<label class="field-label">Modelo aprovado</label><div class="integ-muted" style="font-size:12.5px;margin-bottom:10px;">Este número ainda não tem modelo aprovado pela Meta. Crie em Modelos API oficial e espere a aprovação.</div>`;
+  if (list.length) renderNewChatTplParams();
+}
+function renderNewChatTplParams() {
+  if (!_newChatTpl) return;
+  const tpl = cloudSelectedTpl('chat-new-tpl', _newChatTpl.list);
+  const box = document.getElementById('chat-new-tpl-params');
+  if (!box || !tpl) return;
+  const first = String((document.getElementById('chat-new-name') || {}).value || '').trim().split(/\s+/)[0] || '';
+  box.innerHTML = cloudParamsHtml('chat-new-tpl', tpl, Array.from({ length: tpl.vars }, (_, i) => i === 0 ? first : ''), first, tpl.vars ? 'Preencha as variáveis:' : '');
+}
+window.newChatLineChange = newChatLineChange; window.renderNewChatTplParams = renderNewChatTplParams;
+
 async function sendNewChat() {
   const phone = document.getElementById('chat-new-phone').value.trim();
   const name = document.getElementById('chat-new-name').value.trim();
-  const text = document.getElementById('chat-new-text').value.trim();
   const fb = document.getElementById('chat-new-fb');
+  const line = newChatLine();
+  const cloud = waIsCloud(line);
+  const text = cloud ? '' : String((document.getElementById('chat-new-text') || {}).value || '').trim();
+  const tpl = cloud && _newChatTpl && _newChatTpl.line === line ? cloudSelectedTpl('chat-new-tpl', _newChatTpl.list) : null;
   if (phone.replace(/\D/g, '').length < 10) { fb.style.color = 'var(--red)'; fb.textContent = 'Digite o número com DDD.'; return; }
-  if (!text) { fb.style.color = 'var(--red)'; fb.textContent = 'Escreva a mensagem.'; return; }
+  if (cloud && !tpl) { fb.style.color = 'var(--red)'; fb.textContent = 'Escolha um modelo aprovado.'; return; }
+  if (!cloud && !text) { fb.style.color = 'var(--red)'; fb.textContent = 'Escreva a mensagem.'; return; }
+  const template = tpl ? cloudTplObject(tpl, readCloudParams('chat-new-tpl', tpl)) : null;
+  if (tpl && tpl.vars && (template.params || []).some(p => !String(p || '').trim())) { fb.style.color = 'var(--red)'; fb.textContent = 'Preencha as variáveis do modelo.'; return; }
   const btn = document.getElementById('chat-new-btn');
   btn.disabled = true; fb.style.color = 'var(--muted2)'; fb.textContent = 'Enviando...';
   try {
-    const line = document.getElementById('chat-new-line') ? document.getElementById('chat-new-line').value : ((chatLines(_chatAct)[0] || {}).id || waDefaultLine(_chatAct));
-    const r = await window._fb.whatsapp('/whatsapp/chat-send', _chatAct, { phone, name, text, line });
+    const r = await window._fb.whatsapp('/whatsapp/chat-send', _chatAct, { phone, name, text, line, ...(template ? { template } : {}) });
     if (document.getElementById('chat-new-save') && document.getElementById('chat-new-save').checked) await saveContactToBase(_chatAct, phone, name).catch(() => null);
     const me = chatMe();
     await window._fb.updateInboxChat(_chatAct, r.chatKey, { assignedTo: me.uid, assignedName: me.name, assignedAt: new Date().toISOString() }).catch(() => {});
