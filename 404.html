@@ -23177,6 +23177,7 @@ function capiRenderPage() {
     </div>
     <div class="capi-tabs">${tabs}</div>
     <div class="cfgc-grid">
+      <div style="display:flex;flex-direction:column;gap:18px;">
       <section class="cfgc-card">
         <div class="cfgc-card-title">${isNew ? 'Novo pixel' : 'Configuração do pixel'}</div>
         <div class="cfgc-sub">Dados do pixel (conjunto de dados) da Meta que vai receber os eventos desta aba.</div>
@@ -23184,7 +23185,7 @@ function capiRenderPage() {
         <div class="field-group"><label class="field-label">Nome (para você identificar a aba)</label><input class="field-input" id="capi-name" maxlength="40" placeholder="Ex: LP Campinas, LP Growth" value="${escapeHtml(px.name || '')}"></div>
         <div class="field-group"><label class="field-label">ID do pixel (conjunto de dados)</label><input class="field-input mono" id="capi-pixel" placeholder="Ex: 123456789012345" value="${escapeHtml(px.pixelId || '')}"></div>
         <div class="field-group"><label class="field-label">Token de acesso da API de Conversões</label><input class="field-input mono" id="capi-token" type="password" autocomplete="off" placeholder="${px.tokenAuto ? 'Automático: o CRM usa o acesso da conta de anúncio. Cole um token só se quiser trocar.' : px.tokenSet ? escapeHtml(px.tokenHint) + ' salvo. Deixe em branco para manter.' : 'Cole o token gerado na Meta para este pixel'}"></div>
-        ${px.tokenAuto ? '<div class="integ-muted" style="line-height:1.55;margin:-4px 0 12px;">✅ Conectado automaticamente, sem token colado. Para usar na campanha de leads qualificados, ative o CRM na Meta no cartão ao lado.</div>' : ''}
+        ${px.tokenAuto ? '<div class="integ-muted" style="line-height:1.55;margin:-4px 0 12px;">✅ Conectado automaticamente, sem token colado. Para usar na campanha de leads qualificados, ative o CRM na Meta no cartão abaixo.</div>' : ''}
         <div class="field-group"><label class="field-label">Código de teste (opcional)</label><input class="field-input mono" id="capi-testcode" placeholder="Ex: TEST12345" value="${escapeHtml(px.testCode || '')}"></div>
         <div class="integ-muted" style="line-height:1.55;">Onde achar: Gerenciador de Eventos da Meta, escolha o pixel, aba <b>Configurações</b>, seção <b>API de Conversões</b>, botão <b>Gerar token de acesso</b>. O código de teste fica na aba <b>Testar eventos</b>. Cada pixel tem o próprio token e o próprio código. O token é guardado só no servidor e não aparece de novo.</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
@@ -23199,6 +23200,8 @@ function capiRenderPage() {
           <div id="capi-test-out" style="font-size:13px;margin-top:8px;"></div>
         </div>`}
       </section>
+      ${isNew || !px.pixelId ? '' : capiCrmCardHtml(px)}
+      </div>
       <div style="display:flex;flex-direction:column;gap:18px;">
         <section class="cfgc-card">
           <div class="cfgc-card-title">Eventos por coluna</div>
@@ -23207,7 +23210,6 @@ function capiRenderPage() {
           <button class="huv-btn" style="margin-top:8px;" onclick="capiAddRule()">+ Adicionar evento</button>
           <div class="integ-muted" style="margin-top:10px;line-height:1.55;">Para Compra, deixe "Só com valor" ligado: se o card ainda não tem o valor, o envio espera você preencher.<br>Em <b>origens</b>, escolha de onde o lead precisa ter vindo para o evento sair. Ex.: "Novo lead → Lead" só para Landing page, para lead criado à mão não contar como Lead nas campanhas.</div>
         </section>
-        ${isNew || !px.pixelId ? '' : capiCrmCardHtml(px)}
         ${isNew ? '' : `<section class="cfgc-card">
           <div class="cfgc-card-title">Últimos envios deste pixel</div>
           <div class="cfgc-sub">Os envios são feitos a cada minuto.</div>
